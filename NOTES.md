@@ -74,10 +74,12 @@ class Trader:
 
 ## Baseline strategy (`my_strategy.py`)
 
-- ANCHOR: buy any ask below 10,000 and sell any bid above it, then rest a bid at 9,999
-  and an offer at 10,001 for all remaining capacity.
-- WALK: rest a bid at mid - 3 and an offer at mid + 3, shrinking the side that adds
-  inventory (`WALK_SKEW = 0.25`).
+- ANCHOR: fair value = average mid seen so far (10,000 in Round 1, not hard-coded).
+  Buy any ask below fair and sell any bid above it, then rest a bid at fair - 1 and an
+  offer at fair + 1 for all remaining capacity.
+- WALK: rest a bid and an offer one tick inside the book (mid +/- 3 in Round 1),
+  shrinking the side that adds inventory (`WALK_SKEW = 0.25`). Safety net: if the
+  position hasn't changed for 15 ticks, the bots aren't reaching us, so quote a tick closer.
 
 | Window (1,499 ticks) | `examplealgo.py` | `my_strategy.py` |
 |---|---|---|
@@ -87,12 +89,36 @@ class Trader:
 
 Max drawdown under 75 in every window; max position ANCHOR 39, WALK 31.
 
+## Overfitting stress test (`tools/stress.py`)
+
+Perturbed copies of the Round 1 data, average PnL over three 1,499-tick windows
+(worst window in brackets). "v1" was the first version, which hard-coded 10,000 and mid +/- 3.
+
+| Scenario | v1 | `my_strategy.py` now |
+|---|---|---|
+| Original data | 75,915 (74,514) | 75,915 (74,514) |
+| ANCHOR fair moved to 10,007 | 52,064 (50,721) | 75,915 (74,514) |
+| ANCHOR fair moved to 9,950 | 52,095 (50,811) | 75,915 (74,514) |
+| Bots 1 tick less aggressive (both) | 466 (426) | 34,911 (33,981) |
+| Bots 1 tick more aggressive (both) | 75,915 (74,514) | 75,915 (74,514) |
+| WALK book 2 ticks wider | 75,915 (74,514) | 110,718 (108,666) |
+| WALK book 2 ticks tighter | 23,720 (23,612) | 41,112 (40,362) |
+| Bot prices jitter +/-1 | 49,124 (48,908) | 49,124 (48,908) |
+| WALK bots buy 2x more than sell | 78,113 (76,107) | 78,113 (76,107) |
+| ANCHOR bots sell 2x more than buy | 76,192 (74,956) | 76,192 (74,956) |
+| WALK trends up 75 per window | 74,335 (73,269) | 74,335 (73,269) |
+| WALK 3x volatility | 75,898 (73,826) | 75,898 (73,826) |
+
+A fully self-learning variant (tests each quote distance and keeps the best) was also
+tried: it never beat the version above in any scenario and lost about 5% on the original data.
+
 ## How to run
 
 ```sh
 python -m venv .venv && .venv/bin/python -m pip install -r requirements.txt   # Windows: py -3.11 -m venv .venv
 python main.py --round Data/Round_1.csv --algo my_strategy.py                  # official run + charts
 python tools/backtest.py --round Data/Round_1.csv --algo my_strategy.py --all-windows  # headless, + unseen windows
+python tools/stress.py --round Data/Round_1.csv --algos my_strategy.py examplealgo.py      # stress scenarios
 ```
 
 ## Ideas to try next
