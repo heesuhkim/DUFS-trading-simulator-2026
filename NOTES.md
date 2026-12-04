@@ -78,7 +78,7 @@ class Trader:
   Buy any ask below fair and sell any bid above it, then rest a bid at fair - 1 and an
   offer at fair + 1 for all remaining capacity.
 - WALK: rest a bid and an offer one tick inside the book (mid +/- 3 in Round 1),
-  shrinking the side that adds inventory (`WALK_SKEW = 0.25`). Safety net: if the
+  shrinking the side that adds inventory (`WALK_SKEW = 0.1`, tuned 4 Dec; 0.25 earned about 400 less). Safety net: if the
   position hasn't changed for 15 ticks, the bots aren't reaching us, so quote a tick closer.
 
 | Window (1,499 ticks) | `examplealgo.py` | `my_strategy.py` |
@@ -109,6 +109,8 @@ Perturbed copies of the Round 1 data, average PnL over three 1,499-tick windows
 | WALK trends up 75 per window | 74,335 (73,269) | 74,335 (73,269) |
 | WALK 3x volatility | 75,898 (73,826) | 75,898 (73,826) |
 
+Table above is with `WALK_SKEW = 0.25`; 0.1 adds about 300 to 700 in every scenario.
+
 A fully self-learning variant (tests each quote distance and keeps the best) was also
 tried: it never beat the version above in any scenario and lost about 5% on the original data.
 
@@ -119,6 +121,7 @@ python -m venv .venv && .venv/bin/python -m pip install -r requirements.txt   # 
 python main.py --round Data/Round_1.csv --algo my_strategy.py                  # official run + charts
 python tools/backtest.py --round Data/Round_1.csv --algo my_strategy.py --all-windows  # headless, + unseen windows
 python tools/stress.py --round Data/Round_1.csv --algos my_strategy.py examplealgo.py      # stress scenarios
+python tools/brownian_backtest.py --algo examplealgo.py --algo my_strategy.py          # 90 random WALK paths
 ```
 
 ## Ideas to try next

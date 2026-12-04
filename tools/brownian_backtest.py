@@ -1,5 +1,11 @@
-"""Round 1 Monte Carlo extension for tools/backtest.py.
-Place this file in the repository's tools/ directory. Run from repo root.
+"""Round 1 Monte Carlo extension for tools/backtest.py. Run from repo root.
+
+    python tools/brownian_backtest.py --algo examplealgo.py --algo my_strategy.py
+
+Builds synthetic Round 1 markets: WALK follows a fresh random-walk path, and book
+and bot snapshots are resampled in blocks from the official window. Because the
+bots keep the same prices relative to the book, this tests luck in the price path,
+not a change in how the bots trade (tools/stress.py covers that).
 Uses only past calibration data; never passes bot orders or future paths to Trader.
 Synthetic markets are scenarios, not a reconstruction of the hidden generator.
 """
@@ -117,7 +123,7 @@ def main():
     p.add_argument('--paths', type=int, default=30, help='Number of paths per volatility scale')
     p.add_argument('--block', type=int, default=20)
     p.add_argument('--scales', nargs='+', type=float, default=[0.5, 1.0, 2.0])
-    p.add_argument('--output', type=Path, default=Path('brownian_results.csv'))
+    p.add_argument('--output', type=Path, default=Path('results/brownian_results.csv'))
     args = p.parse_args()
     if args.paths < 1 or args.block < 1 or any(not np.isfinite(s) or s < 0 for s in args.scales):
         p.error('paths and block must be positive; scales must be finite and nonnegative')
