@@ -78,7 +78,7 @@ class Trader:
   Buy any ask below fair and sell any bid above it, then rest a bid at fair - 1 and an
   offer at fair + 1 for all remaining capacity.
 - WALK: rest a bid and an offer one tick inside the book (mid +/- 3 in Round 1),
-  shrinking the side that adds inventory (`WALK_SKEW = 0.25`). Safety net: if the
+  shrinking the side that adds inventory (`WALK_SKEW = 0.1`, tuned 4 Dec; 0.25 earned about 400 less). Safety net: if the
   position hasn't changed for 15 ticks, the bots aren't reaching us, so quote a tick closer.
 
 | Window (1,499 ticks) | `examplealgo.py` | `my_strategy.py` |
@@ -108,6 +108,8 @@ Perturbed copies of the Round 1 data, average PnL over three 1,499-tick windows
 | ANCHOR bots sell 2x more than buy | 76,192 (74,956) | 76,192 (74,956) |
 | WALK trends up 75 per window | 74,335 (73,269) | 74,335 (73,269) |
 | WALK 3x volatility | 75,898 (73,826) | 75,898 (73,826) |
+
+Table above is with `WALK_SKEW = 0.25`; 0.1 adds about 300 to 700 in every scenario.
 
 A fully self-learning variant (tests each quote distance and keeps the best) was also
 tried: it never beat the version above in any scenario and lost about 5% on the original data.
