@@ -119,6 +119,7 @@ python -m venv .venv && .venv/bin/python -m pip install -r requirements.txt   # 
 python main.py --round Data/Round_1.csv --algo my_strategy.py                  # official run + charts
 python tools/backtest.py --round Data/Round_1.csv --algo my_strategy.py --all-windows  # headless, + unseen windows
 python tools/stress.py --round Data/Round_1.csv --algos my_strategy.py examplealgo.py      # stress scenarios
+python tools/brownian_backtest.py --algo examplealgo.py --algo my_strategy.py          # 90 random WALK paths
 ```
 
 ## Ideas to try next
