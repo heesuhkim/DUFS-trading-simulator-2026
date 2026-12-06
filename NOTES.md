@@ -146,15 +146,22 @@ The FX run uses the **first 1,500 timestamps** (100..150,000). Data: 5,000 ticks
   majors at fair +/- about 1, JPY pairs at fair +/- about 100-200 ticks (books are 450-660 wide).
 - **GBP_JPY bots are informed**: their prices predict the next fair move (corr 0.36).
   Quoting GBP_JPY on its own loses money, so it's quoted only at the touch.
+- **Lead-lag: GBP_USD repeats EUR_USD's moves 3 ticks later** (beta 0.76, corr 0.89;
+  same for GBP_JPY). That's the GBP_JPY bots' "information". The strategy learns leader,
+  lag and beta online for every currency pair and moves fair values ahead by the moves
+  already due (next tick weight 1, later ticks 0.3). Worth about +$90k per window.
+  `tools/fx_stress.py` shifts the GBP books in time: with lag 2 or 5 it still earns about
+  $275k; with no lead-lag it switches off and scores exactly like the plain version.
 - Tried and rejected: least-squares fair from all six books and a "precise" fair from the
   JPY crosses (both 20-25% worse: bots reference the majors' rounded mids), price skew for
   inventory (20% worse: quotes are discrete), tighter hedging (much worse: crossing costs).
 
 | Window (1,500 ticks) | `examplefxalgo.py` | `round2_strategy.py` |
 |---|---|---|
-| Official (0-1,500), via main.py --fx | 53,647 | **167,355** |
-| 1,500-3,000 | 72,882 | 190,660 |
-| 3,000-4,500 | 114,599 | 191,903 |
+| Official (0-1,500), via main.py --fx | 53,647 | **267,980** |
+| 1,500-3,000 | 72,882 | 287,149 |
+| 3,000-4,500 | 114,599 | 274,627 |
 
-Six overlapping windows (starts 0, 750, ..., 3,500): mean $188k, worst $167k, max drawdown under $12k.
+Without the lead-lag (PR 5's first version) the same windows gave 167,355 / 190,660 / 191,903.
+Six overlapping windows: mean $284k, worst $268k, max drawdown under $13k.
 `python tools/fx_backtest.py --round Data/Round_2.csv --algo round2_strategy.py --all-windows`
