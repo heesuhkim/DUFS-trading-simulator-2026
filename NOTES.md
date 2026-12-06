@@ -130,3 +130,31 @@ python tools/brownian_backtest.py --algo examplealgo.py --algo my_strategy.py   
   at 10,000 when the book offers it, or lean quotes, to keep both sides live.
 - WALK: use the mean reversion in mid changes to lean quotes or sizes.
 - Check that the bot pricing rules hold in each new round's data before reusing them.
+
+## Round 2: FX (closes Sun 6 Dec, 17:00 GMT)
+
+Run with `--fx`: `python main.py --round Data/Round_2.csv --algo round2_strategy.py --fx`.
+The FX run uses the **first 1,500 timestamps** (100..150,000). Data: 5,000 ticks.
+
+- Six pairs (EUR_USD, GBP_USD, USD_JPY, EUR_GBP, EUR_JPY, GBP_JPY), prices in ticks of 1e-4,
+  1 lot = 100,000 of the base currency. Positions are **currency balances**, limit 1e9 units
+  each. The JPY limit (1e9 JPY, about $6.7M, about 66 lots of USD_JPY) is the one that binds.
+- PnL in USD, marked at the post-trade mids. No interest rates or carry in the engine.
+- The majors' mids are the clean prices; cross fair = implied from them. EUR_GBP and EUR_JPY
+  books sometimes carry one stray order far from fair (worth taking, small size).
+- Bots trade around fair with noise, about 28% of ticks per side, about 8 lots:
+  majors at fair +/- about 1, JPY pairs at fair +/- about 100-200 ticks (books are 450-660 wide).
+- **GBP_JPY bots are informed**: their prices predict the next fair move (corr 0.36).
+  Quoting GBP_JPY on its own loses money, so it's quoted only at the touch.
+- Tried and rejected: least-squares fair from all six books and a "precise" fair from the
+  JPY crosses (both 20-25% worse: bots reference the majors' rounded mids), price skew for
+  inventory (20% worse: quotes are discrete), tighter hedging (much worse: crossing costs).
+
+| Window (1,500 ticks) | `examplefxalgo.py` | `round2_strategy.py` |
+|---|---|---|
+| Official (0-1,500), via main.py --fx | 53,647 | **167,355** |
+| 1,500-3,000 | 72,882 | 190,660 |
+| 3,000-4,500 | 114,599 | 191,903 |
+
+Six overlapping windows (starts 0, 750, ..., 3,500): mean $188k, worst $167k, max drawdown under $12k.
+`python tools/fx_backtest.py --round Data/Round_2.csv --algo round2_strategy.py --all-windows`
