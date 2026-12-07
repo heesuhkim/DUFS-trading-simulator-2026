@@ -8,8 +8,9 @@ snapping back to the basket value.
 
 1. Stock values. An open stock is worth its mid. A stock can close (empty book,
    frozen displayed price) while its value keeps moving; we then track it with
-   a Kalman filter on the two ETF prices (the ETF noise is quasi-differenced
-   away using its AR(1) coefficient). E.g. NVDA ~ PLUS - TRIO.
+   a Kalman filter whose state is the closed stocks' values plus both ETF
+   noises (random walks and AR(1) noise; each ETF mid is observed exactly).
+   E.g. NVDA ~ PLUS - TRIO.
 2. ETFs. Fair = basket value. Take every level priced through fair -/+ TAKE
    (centre skewed by inventory), then quote fair -/+ EDGE with the remaining
    room, sized down as inventory builds.
@@ -39,9 +40,11 @@ QUOTE_SKEW = 0.01     # quote-centre shift per unit of inventory
 SKEW_SIZE = 60.0      # quote size shrinks linearly to 0 at this inventory
 QUOTE_SIZE = {"ETF_AI_TRIO": 30, "ETF_NVDA_PLUS": 30, "ANT": 40, "GOOG": 40, "NVDA": 40}
 
-# ETF noise model, from the sample's all-stocks-open stretches.
-NOISE_PHI = {"ETF_AI_TRIO": -0.77, "ETF_NVDA_PLUS": -0.86}
-NOISE_SD = {"ETF_AI_TRIO": 8.7, "ETF_NVDA_PLUS": 7.4}   # sd of the AR(1) innovation
+# ETF noise model (lag-1 coefficient and innovation sd), from the sample's
+# all-stocks-open stretches.
+NOISE_PHI = {"ETF_AI_TRIO": -0.79, "ETF_NVDA_PLUS": -0.81}
+NOISE_SD = {"ETF_AI_TRIO": 7.75, "ETF_NVDA_PLUS": 4.5}  # sd of the AR(1) innovation
+OBS_VAR = 0.25
 STOCK_STEP_VAR = 4.0                                     # per-tick variance of a stock
 
 
@@ -50,51 +53,51 @@ class Trader:
         self.closed = ()
         self.kx = []
         self.kp = []
-        self.prev_etf = None
-        self.prev_known = None
 
     def _stock_values(self, books, mids):
+        """Open stock: its mid. Closed stock (empty book, frozen price): Kalman
+        filter on the state [closed stock values..., TRIO noise, PLUS noise],
+        where each stock is a random walk, each ETF noise is AR(1), and each
+        ETF mid = known part + its closed stocks + its noise (exactly)."""
         live = {p: any(q > 0 for side in ("BUY", "SELL") for q in books[p][side].values())
                 for p in STOCKS}
         closed = tuple(p for p in STOCKS if not live[p])
         val = {p: mids[p] for p in STOCKS}
-        if closed != self.closed:
-            # (Re)start the filter: a newly closed stock starts at its frozen
-            # price; stocks that stay closed keep their estimate.
-            old = dict(zip(self.closed, self.kx))
-            self.kx = [old.get(p, mids[p]) for p in closed]
-            n = len(closed)
-            self.kp = [[(STOCK_STEP_VAR if closed[i] in old else 0.0) if i == j else 0.0
-                        for j in range(n)] for i in range(n)]
-            self.closed = closed
-            self.prev_etf = None
-        if not closed:
-            self.prev_etf = None
-            return val
-        n = len(closed)
-        etf = {e: mids[e] for e in ETFS}
         known = {e: sum(q * mids[p] for p, q in ETF_WEIGHTS[e].items() if p not in closed)
                  for e in ETFS}
-        # Predict: random walk.
-        for i in range(n):
-            self.kp[i][i] += STOCK_STEP_VAR
-        if self.prev_etf is not None:
-            # Quasi-differenced observation removes most of the AR(1) noise:
-            # (ETF_t - phi ETF_t-1 - (K_t - phi K_t-1)) / (1 - phi) ~ W x_t + u / (1 - phi)
-            for e in ETFS:
-                phi = NOISE_PHI[e]
-                z = ((etf[e] - phi * self.prev_etf[e])
-                     - (known[e] - phi * self.prev_known[e])) / (1 - phi)
-                h = [ETF_WEIGHTS[e][p] for p in closed]
-                r = (NOISE_SD[e] / (1 - phi)) ** 2
-                ph = [sum(self.kp[i][j] * h[j] for j in range(n)) for i in range(n)]
-                s = sum(h[i] * ph[i] for i in range(n)) + r
-                innov = z - sum(h[i] * self.kx[i] for i in range(n))
-                k = [ph[i] / s for i in range(n)]
-                self.kx = [self.kx[i] + k[i] * innov for i in range(n)]
-                self.kp = [[self.kp[i][j] - k[i] * ph[j] for j in range(n)] for i in range(n)]
-        self.prev_etf = etf
-        self.prev_known = known
+        if not closed:
+            self.closed = ()
+            return val
+        k = len(closed)
+        dim = k + len(ETFS)
+        if closed != self.closed:
+            old = dict(zip(self.closed, self.kx[:len(self.closed)]))
+            oldvar = {p: self.kp[i][i] for i, p in enumerate(self.closed)}
+            x = [old.get(p, mids[p]) for p in closed]
+            noise = [mids[e] - known[e] - sum(ETF_WEIGHTS[e][p] * x[i] for i, p in enumerate(closed))
+                     for e in ETFS]
+            self.kx = x + noise
+            self.kp = [[0.0] * dim for _ in range(dim)]
+            for i, p in enumerate(closed):
+                self.kp[i][i] = oldvar.get(p, 0.0)
+            self.closed = closed
+        # Predict.
+        f = [1.0] * k + [NOISE_PHI[e] for e in ETFS]
+        q = [STOCK_STEP_VAR] * k + [NOISE_SD[e] ** 2 for e in ETFS]
+        self.kx = [f[i] * self.kx[i] for i in range(dim)]
+        self.kp = [[f[i] * f[j] * self.kp[i][j] + (q[i] if i == j else 0.0)
+                    for j in range(dim)] for i in range(dim)]
+        # Update with each ETF mid.
+        for ei, e in enumerate(ETFS):
+            h = [ETF_WEIGHTS[e][p] for p in closed] + [1.0 if j == ei else 0.0
+                                                       for j in range(len(ETFS))]
+            y = mids[e] - known[e]
+            ph = [sum(self.kp[i][j] * h[j] for j in range(dim)) for i in range(dim)]
+            s_ = sum(h[i] * ph[i] for i in range(dim)) + OBS_VAR
+            innov = y - sum(h[i] * self.kx[i] for i in range(dim))
+            g = [ph[i] / s_ for i in range(dim)]
+            self.kx = [self.kx[i] + g[i] * innov for i in range(dim)]
+            self.kp = [[self.kp[i][j] - g[i] * ph[j] for j in range(dim)] for i in range(dim)]
         for i, p in enumerate(closed):
             val[p] = self.kx[i]
         return val

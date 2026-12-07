@@ -175,10 +175,16 @@ Six overlapping windows: mean $284k, worst $268k, max drawdown under $13k.
   the stock's true value. Using frozen prices makes the ETF premium look like it drifts.
 - With true stock values the ETF noise has mean 0 and is AR(1) with phi -0.77 (TRIO) /
   -0.86 (PLUS): it flips sign almost every tick. No stock/ETF lead-lag.
-- `round3_strategy.py` (merge of PR #7 and PR #8): Kalman filter for closed stocks on the
-  quasi-differenced ETF prices; ETF fair = basket; take levels through fair -/+ TAKE, quote
+- `round3_strategy.py` (merge of PR #7 and PR #8): Kalman filter for closed stocks with state
+  [closed stock values, both ETF noises] (noise AR(1): phi -0.79/-0.81, innovation sd 7.75/4.5); ETF fair = basket; take levels through fair -/+ TAKE, quote
   fair -/+ EDGE with inventory skew. Using the AR forecast as the centre was worse.
-- Official window 964,902 (example -245). Other windows 894k / 1,018k.
-  `tools/etf_stress.py`: extra overlapping closures 913k / 894k / 1,018k; ETF noise smoothed away 14k-36k.
+- Official window 965,524 (example -245). Other windows 898k / 1,017k; full 5,000 ticks 3.18M.
+  `tools/etf_stress.py`: extra overlapping closures 913k / 898k / 1,017k; ETF noise smoothed away 7k-33k.
+  `tools/r3_synth.py`: synthetic datasets (random closures, other noise levels); beats the
+  previous filter on 11 of 12 seeds.
 - Ceiling: `tools/oracle_bound.py` (perfect foresight, book + bot liquidity, 40-lot limit)
   gives 1.35M on the official window, so ~$2.5M is out of reach; we are at ~71% of it.
+- Best possible without foresight: value iteration on the AR(1) noise with real book depth gives
+  ~570k (TRIO) + ~396k (PLUS) + ~15k stocks = ~0.98M. No extra signal in book volumes, bot
+  orders, stock moves, or nonlinear (gradient boosting) noise models. Leaving room for bot fills,
+  harder skews, closure-specific thresholds and a VI-derived policy all scored lower.
