@@ -1,188 +1,152 @@
-"""Round 3: ETF basket trading with a mean-reversion forecast.
+"""Round 3: ETF basket arbitrage with closure-aware stock values.
 
 Products: ANT, GOOG, NVDA and two ETFs over them:
-    ETF_AI_TRIO   ~ ANT + GOOG + NVDA      (+ a slowly drifting premium)
-    ETF_NVDA_PLUS ~ ANT + GOOG + 2 * NVDA  (+ a slowly drifting premium)
+    ETF_AI_TRIO   = ANT + GOOG + NVDA      + noise
+    ETF_NVDA_PLUS = ANT + GOOG + 2 * NVDA  + noise
+The ETF noise has mean zero and mostly flips sign every tick, so the ETFs keep
+snapping back to the basket value.
 
-The ETF quotes are noisy around that basket value, and the noise flips sign
-from one tick to the next. ETF_AI_TRIO's premium also echoes ETF_NVDA_PLUS's
-premium one or two ticks later. We forecast the next ETF mid as
-    basket + linear model(premium lags of both ETFs, premium EMAs)
-with coefficients refitted online (ridge regression shrunk toward priors fitted
-on the sample data). Each ETF gets one buy order at forecast - edge and one
-sell order at forecast + edge for all remaining capacity: the part that crosses
-the book takes liquidity, the rest rests for the bots to hit. The single
-stocks are random walks and are market made one tick inside the book.
+1. Stock values. An open stock is worth its mid. A stock can close (empty book,
+   frozen displayed price) while its value keeps moving; we then track it with
+   a Kalman filter on the two ETF prices (the ETF noise is quasi-differenced
+   away using its AR(1) coefficient). E.g. NVDA ~ PLUS - TRIO.
+2. ETFs. Fair = basket value. Take every level priced through fair -/+ TAKE
+   (centre skewed by inventory), then quote fair -/+ EDGE with the remaining
+   room, sized down as inventory builds.
+3. Open stocks are quoted around their value the same way.
+
+Merges two versions: closure-aware fair value and execution from the
+"closure-aware ETF arbitrage" candidate, Kalman closed-stock filter from the
+"ETF mean reversion" candidate.
 """
 import math
 
 from datamodel import Order
 
+STOCKS = ("ANT", "GOOG", "NVDA")
 ETF_WEIGHTS = {
     "ETF_AI_TRIO": {"ANT": 1, "GOOG": 1, "NVDA": 1},
     "ETF_NVDA_PLUS": {"ANT": 1, "GOOG": 1, "NVDA": 2},
 }
-NLAGS = 6
-PREM_ALPHA = 0.1
-# Feature order: own premium lags 0..5, other ETF premium lags 0..5,
-# own premium EMA, other premium EMA. Least squares on the whole Round 3 sample.
-PRIOR_COEF = {
-    "ETF_AI_TRIO": [-0.7737, 0.0732, 0.0075, -0.0373, -0.0256, -0.0063,
-                    0.4991, 0.5751, 0.2864, 0.1715, 0.0459, 0.0142,
-                    1.0444, -0.8942],
-    "ETF_NVDA_PLUS": [-0.3366, 0.6025, 0.2857, 0.1315, 0.0454, 0.0447,
-                    0.0769, 0.1023, 0.0561, 0.0171, -0.0219, -0.0382,
-                    0.0361, -0.0046],
-}
-ETF_EDGE = 2.0        # demanded edge vs forecast for ETF orders
-STOCK_EDGE = 1        # quote mid +/- this for single stocks
-STOCK_SKEW = 0.05     # price shift per unit of inventory for stocks
-LEARN_AFTER = 100     # ticks before online coefficients replace the priors
-RIDGE = 2000.0        # shrinkage of the online fit toward the priors
-USE_ONLINE = True
-REST_REACH = 1        # resting ETF orders sit at most this far past the mid
+ETFS = tuple(ETF_WEIGHTS)
+PRODUCTS = STOCKS + ETFS
 
+# Execution (tuned on the sample; all windows agree).
+EDGE = {"ANT": 0.5, "GOOG": 0.5, "NVDA": 0.5, "ETF_AI_TRIO": 2.0, "ETF_NVDA_PLUS": 1.5}
+TAKE = {"ETF_AI_TRIO": 0.5, "ETF_NVDA_PLUS": 1.0}
+TAKE_SKEW = 0.04      # take-centre shift per unit of ETF inventory
+QUOTE_SKEW = 0.01     # quote-centre shift per unit of inventory
+SKEW_SIZE = 60.0      # quote size shrinks linearly to 0 at this inventory
+QUOTE_SIZE = {"ETF_AI_TRIO": 30, "ETF_NVDA_PLUS": 30, "ANT": 40, "GOOG": 40, "NVDA": 40}
 
-def _solve(a, b):
-    """Gaussian elimination for a small dense system."""
-    n = len(b)
-    m = [row[:] + [b[i]] for i, row in enumerate(a)]
-    for c in range(n):
-        p = max(range(c, n), key=lambda r: abs(m[r][c]))
-        m[c], m[p] = m[p], m[c]
-        if abs(m[c][c]) < 1e-12:
-            return None
-        for r in range(n):
-            if r != c:
-                f = m[r][c] / m[c][c]
-                for k in range(c, n + 1):
-                    m[r][k] -= f * m[c][k]
-    return [m[i][n] / m[i][i] for i in range(n)]
+# ETF noise model, from the sample's all-stocks-open stretches.
+NOISE_PHI = {"ETF_AI_TRIO": -0.77, "ETF_NVDA_PLUS": -0.86}
+NOISE_SD = {"ETF_AI_TRIO": 8.7, "ETF_NVDA_PLUS": 7.4}   # sd of the AR(1) innovation
+STOCK_STEP_VAR = 4.0                                     # per-tick variance of a stock
 
 
 class Trader:
     def __init__(self):
-        etfs = list(ETF_WEIGHTS)
-        self.other = {etfs[0]: etfs[1], etfs[1]: etfs[0]}
-        self.prem_hist = {e: [] for e in etfs}
-        self.prem_ema = {}
-        self.last_x = {e: None for e in etfs}
-        self.last_basket = {e: None for e in etfs}
-        nf = len(PRIOR_COEF[etfs[0]])
-        self.nf = nf
-        self.xtx = {e: [[0.0] * nf for _ in range(nf)] for e in etfs}
-        self.xty = {e: [0.0] * nf for e in etfs}
-        self.nobs = {e: 0 for e in etfs}
-        self.coef = {e: list(PRIOR_COEF[e]) for e in etfs}
+        self.closed = ()
+        self.kx = []
+        self.kp = []
+        self.prev_etf = None
+        self.prev_known = None
 
-    @staticmethod
-    def _mid(book):
-        if not book["BUY"] or not book["SELL"]:
-            return None
-        return (max(book["BUY"]) + min(book["SELL"])) / 2
-
-    def _learn(self, e, mid):
-        x = self.last_x[e]
-        if x is None:
-            return
-        y = mid - self.last_basket[e]
-        nf = self.nf
-        for i in range(nf):
-            self.xty[e][i] += x[i] * y
-            row = self.xtx[e][i]
-            for j in range(nf):
-                row[j] += x[i] * x[j]
-        self.nobs[e] += 1
-        if USE_ONLINE and self.nobs[e] >= LEARN_AFTER:
-            a = [[self.xtx[e][i][j] + (RIDGE if i == j else 0.0) for j in range(nf)]
-                 for i in range(nf)]
-            b = [self.xty[e][i] + RIDGE * PRIOR_COEF[e][i] for i in range(nf)]
-            sol = _solve(a, b)
-            if sol is not None and all(abs(c) < 3 for c in sol):
-                self.coef[e] = sol
-
-    def _features(self, e):
-        o = self.other[e]
-        own = self.prem_hist[e]
-        oth = self.prem_hist[o]
-        x = [own[min(k, len(own) - 1)] for k in range(NLAGS)]
-        x += [oth[min(k, len(oth) - 1)] for k in range(NLAGS)]
-        x += [self.prem_ema[e], self.prem_ema[o]]
-        return x
-
-    @staticmethod
-    def _orders(product, buy_px, sell_px, pos, limit):
-        orders = []
-        if buy_px >= sell_px:
-            buy_px = sell_px - 1
-        if limit - pos > 0:
-            orders.append(Order(product, max(1, buy_px), limit - pos))
-        if limit + pos > 0:
-            orders.append(Order(product, sell_px, -(limit + pos)))
-        return orders
-
-    @staticmethod
-    def _etf_orders(e, pred, mid, book, pos, limit):
-        """Take every level priced better than pred -/+ edge, then rest the
-        remaining capacity no more than REST_REACH ticks past the current mid,
-        so bots that sell cheaply are not filled at our far-away limit."""
-        orders = []
-        buy_lim = math.floor(pred - ETF_EDGE)
-        sell_lim = math.ceil(pred + ETF_EDGE)
-        cap_buy, cap_sell = limit - pos, limit + pos
-        take_buy = min(cap_buy, sum(v for p, v in book["SELL"].items() if p <= buy_lim))
-        take_sell = min(cap_sell, sum(v for p, v in book["BUY"].items() if p >= sell_lim))
-        if take_buy > 0:
-            orders.append(Order(e, buy_lim, take_buy))
-        if take_sell > 0:
-            orders.append(Order(e, sell_lim, -take_sell))
-        rest_buy = min(buy_lim, math.floor(mid + REST_REACH))
-        rest_sell = max(sell_lim, math.ceil(mid - REST_REACH))
-        if rest_buy >= rest_sell:
-            rest_buy = rest_sell - 1
-        if cap_buy - take_buy > 0:
-            orders.append(Order(e, max(1, rest_buy), cap_buy - take_buy))
-        if cap_sell - take_sell > 0:
-            orders.append(Order(e, rest_sell, -(cap_sell - take_sell)))
-        return orders
+    def _stock_values(self, books, mids):
+        live = {p: any(q > 0 for side in ("BUY", "SELL") for q in books[p][side].values())
+                for p in STOCKS}
+        closed = tuple(p for p in STOCKS if not live[p])
+        val = {p: mids[p] for p in STOCKS}
+        if closed != self.closed:
+            # (Re)start the filter: a newly closed stock starts at its frozen
+            # price; stocks that stay closed keep their estimate.
+            old = dict(zip(self.closed, self.kx))
+            self.kx = [old.get(p, mids[p]) for p in closed]
+            n = len(closed)
+            self.kp = [[(STOCK_STEP_VAR if closed[i] in old else 0.0) if i == j else 0.0
+                        for j in range(n)] for i in range(n)]
+            self.closed = closed
+            self.prev_etf = None
+        if not closed:
+            self.prev_etf = None
+            return val
+        n = len(closed)
+        etf = {e: mids[e] for e in ETFS}
+        known = {e: sum(q * mids[p] for p, q in ETF_WEIGHTS[e].items() if p not in closed)
+                 for e in ETFS}
+        # Predict: random walk.
+        for i in range(n):
+            self.kp[i][i] += STOCK_STEP_VAR
+        if self.prev_etf is not None:
+            # Quasi-differenced observation removes most of the AR(1) noise:
+            # (ETF_t - phi ETF_t-1 - (K_t - phi K_t-1)) / (1 - phi) ~ W x_t + u / (1 - phi)
+            for e in ETFS:
+                phi = NOISE_PHI[e]
+                z = ((etf[e] - phi * self.prev_etf[e])
+                     - (known[e] - phi * self.prev_known[e])) / (1 - phi)
+                h = [ETF_WEIGHTS[e][p] for p in closed]
+                r = (NOISE_SD[e] / (1 - phi)) ** 2
+                ph = [sum(self.kp[i][j] * h[j] for j in range(n)) for i in range(n)]
+                s = sum(h[i] * ph[i] for i in range(n)) + r
+                innov = z - sum(h[i] * self.kx[i] for i in range(n))
+                k = [ph[i] / s for i in range(n)]
+                self.kx = [self.kx[i] + k[i] * innov for i in range(n)]
+                self.kp = [[self.kp[i][j] - k[i] * ph[j] for j in range(n)] for i in range(n)]
+        self.prev_etf = etf
+        self.prev_known = known
+        for i, p in enumerate(closed):
+            val[p] = self.kx[i]
+        return val
 
     def run(self, state):
         books = state.orderbook
-        mids = {p: self._mid(books[p]) for p in state.products}
+        for p in PRODUCTS:
+            if p not in books or not books[p]["BUY"] or not books[p]["SELL"]:
+                return []
+        mids = {p: (max(books[p]["BUY"]) + min(books[p]["SELL"])) / 2 for p in PRODUCTS}
+        fair = self._stock_values(books, mids)
+        for e, w in ETF_WEIGHTS.items():
+            fair[e] = sum(q * fair[p] for p, q in w.items())
+
         orders = []
-
-        ready = all(e in mids and mids[e] is not None
-                    and all(mids.get(c) is not None for c in w)
-                    for e, w in ETF_WEIGHTS.items())
-        if ready:
-            baskets = {e: sum(q * mids[c] for c, q in w.items())
-                       for e, w in ETF_WEIGHTS.items()}
-            for e in ETF_WEIGHTS:
-                self._learn(e, mids[e])
-            for e in ETF_WEIGHTS:
-                prem = mids[e] - baskets[e]
-                h = self.prem_hist[e]
-                h.insert(0, prem)
-                del h[NLAGS:]
-                self.prem_ema[e] = prem if e not in self.prem_ema else (
-                    self.prem_ema[e] + PREM_ALPHA * (prem - self.prem_ema[e]))
-            for e in ETF_WEIGHTS:
-                x = self._features(e)
-                pred = baskets[e] + sum(c * v for c, v in zip(self.coef[e], x))
-                self.last_x[e] = x
-                self.last_basket[e] = baskets[e]
-                pos = state.positions.get(e, 0)
-                orders += self._etf_orders(e, pred, mids[e], books[e], pos,
-                                           state.pos_limit[e])
-
-        for p in state.products:
-            if p in ETF_WEIGHTS or mids[p] is None:
+        for p in PRODUCTS:
+            if p in self.closed:
                 continue
-            pos = state.positions.get(p, 0)
-            best_bid, best_ask = max(books[p]["BUY"]), min(books[p]["SELL"])
-            fair = mids[p] - STOCK_SKEW * pos
-            # Passive only: never cross the book on the single stocks.
-            buy_px = min(math.floor(fair - STOCK_EDGE), best_ask - 1)
-            sell_px = max(math.ceil(fair + STOCK_EDGE), best_bid + 1)
-            orders += self._orders(p, buy_px, sell_px, pos, state.pos_limit[p])
+            book = books[p]
+            pos = int(state.positions.get(p, 0))
+            lim = int(state.pos_limit[p])
+            projected = pos
+
+            if p in ETF_WEIGHTS:
+                center = fair[p] - TAKE_SKEW * pos
+                buy_room = max(0, lim - pos)
+                sell_room = max(0, lim + pos)
+                for px in sorted(book["SELL"]):
+                    if px >= center - TAKE[p] or buy_room <= 0:
+                        break
+                    q = min(buy_room, int(book["SELL"][px]))
+                    if q > 0:
+                        orders.append(Order(p, int(px), q))
+                        buy_room -= q
+                        projected += q
+                for px in sorted(book["BUY"], reverse=True):
+                    if px <= center + TAKE[p] or sell_room <= 0:
+                        break
+                    q = min(sell_room, int(book["BUY"][px]))
+                    if q > 0:
+                        orders.append(Order(p, int(px), -q))
+                        sell_room -= q
+                        projected -= q
+
+            center = fair[p] - QUOTE_SKEW * projected
+            bid = min(math.floor(center - EDGE[p]), int(min(book["SELL"])) - 1)
+            ask = max(math.ceil(center + EDGE[p]), int(max(book["BUY"])) + 1)
+            size = QUOTE_SIZE[p]
+            bq = int(min(lim - projected, size * max(0.0, min(1.0, 1 - projected / SKEW_SIZE))))
+            sq = int(min(lim + projected, size * max(0.0, min(1.0, 1 + projected / SKEW_SIZE))))
+            if bq > 0 and bid > 0:
+                orders.append(Order(p, bid, bq))
+            if sq > 0 and ask > 0:
+                orders.append(Order(p, ask, -sq))
         return orders

@@ -169,16 +169,16 @@ Six overlapping windows: mean $284k, worst $268k, max drawdown under $13k.
 ## Round 3 findings (ETFs)
 
 - Products: ANT, GOOG, NVDA (random walks, spread 4) and two ETFs:
-  ETF_AI_TRIO ~ ANT + GOOG + NVDA (spread 10), ETF_NVDA_PLUS ~ ANT + GOOG + 2*NVDA (spread 4),
-  each plus a slowly drifting premium (block means -8 to +23).
-- The ETF mids are noisy around basket + premium and the noise flips sign tick to tick
-  (ETF mid change autocorrelation -0.87 / -0.78 at lag 1). AI_TRIO's premium also echoes
-  NVDA_PLUS's premium 1-2 ticks later. A linear model on both ETFs' premium lags cuts the
-  next-mid forecast error from 24 to ~10 (AI_TRIO) and 16 to ~8.5 (NVDA_PLUS).
-- No lead-lag between the stocks and the ETFs; stocks only give ~8k from passive quoting.
-- `round3_strategy.py`: forecast next ETF mid (online ridge regression shrunk to priors),
-  take every level 2+ ticks better than the forecast, rest the rest of the 40-lot capacity
-  no more than 1 tick past the mid. Stocks quoted 1 inside the book, never crossing.
-- Official window 936,487 (example algo -245). Other windows 883k / 991k.
-  `tools/etf_stress.py`: with priors zeroed it relearns (823k-959k); with ETF noise
-  smoothed away it still makes 24k-49k.
+  ETF_AI_TRIO = ANT + GOOG + NVDA (spread 10), ETF_NVDA_PLUS = ANT + GOOG + 2*NVDA (spread 4), plus noise.
+- Stocks close for long stretches: book volumes go to 0 and the displayed price freezes
+  (sample: GOOG ticks 750-2000, NVDA 1500-1575, ANT 2500-3750), but the ETFs keep tracking
+  the stock's true value. Using frozen prices makes the ETF premium look like it drifts.
+- With true stock values the ETF noise has mean 0 and is AR(1) with phi -0.77 (TRIO) /
+  -0.86 (PLUS): it flips sign almost every tick. No stock/ETF lead-lag.
+- `round3_strategy.py` (merge of PR #7 and PR #8): Kalman filter for closed stocks on the
+  quasi-differenced ETF prices; ETF fair = basket; take levels through fair -/+ TAKE, quote
+  fair -/+ EDGE with inventory skew. Using the AR forecast as the centre was worse.
+- Official window 964,902 (example -245). Other windows 894k / 1,018k.
+  `tools/etf_stress.py`: extra overlapping closures 913k / 894k / 1,018k; ETF noise smoothed away 14k-36k.
+- Ceiling: `tools/oracle_bound.py` (perfect foresight, book + bot liquidity, 40-lot limit)
+  gives 1.35M on the official window, so ~$2.5M is out of reach; we are at ~71% of it.
