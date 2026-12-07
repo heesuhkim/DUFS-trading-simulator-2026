@@ -165,3 +165,20 @@ The FX run uses the **first 1,500 timestamps** (100..150,000). Data: 5,000 ticks
 Without the lead-lag (PR 5's first version) the same windows gave 167,355 / 190,660 / 191,903.
 Six overlapping windows: mean $284k, worst $268k, max drawdown under $13k.
 `python tools/fx_backtest.py --round Data/Round_2.csv --algo round2_strategy.py --all-windows`
+
+## Round 3 findings (ETFs)
+
+- Products: ANT, GOOG, NVDA (random walks, spread 4) and two ETFs:
+  ETF_AI_TRIO ~ ANT + GOOG + NVDA (spread 10), ETF_NVDA_PLUS ~ ANT + GOOG + 2*NVDA (spread 4),
+  each plus a slowly drifting premium (block means -8 to +23).
+- The ETF mids are noisy around basket + premium and the noise flips sign tick to tick
+  (ETF mid change autocorrelation -0.87 / -0.78 at lag 1). AI_TRIO's premium also echoes
+  NVDA_PLUS's premium 1-2 ticks later. A linear model on both ETFs' premium lags cuts the
+  next-mid forecast error from 24 to ~10 (AI_TRIO) and 16 to ~8.5 (NVDA_PLUS).
+- No lead-lag between the stocks and the ETFs; stocks only give ~8k from passive quoting.
+- `round3_strategy.py`: forecast next ETF mid (online ridge regression shrunk to priors),
+  take every level 2+ ticks better than the forecast, rest the rest of the 40-lot capacity
+  no more than 1 tick past the mid. Stocks quoted 1 inside the book, never crossing.
+- Official window 936,487 (example algo -245). Other windows 883k / 991k.
+  `tools/etf_stress.py`: with priors zeroed it relearns (823k-959k); with ETF noise
+  smoothed away it still makes 24k-49k.
