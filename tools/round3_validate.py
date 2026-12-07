@@ -53,11 +53,46 @@ def optimistic_bound(products, bi, bo, timestamps):
     return total
 
 
+def relaxed_oracle(products, bi, bo, timestamps):
+    """Perfect hindsight with relaxed intra-tick execution, never a live signal."""
+    import numpy as np
+    limit = POSITION_LIMIT
+    n = 2 * limit + 1
+    positions = np.arange(-limit, limit + 1)
+    diffs = positions[None, :] - positions[:, None] + 2 * limit
+    total = 0.0
+    for p in products:
+        dp = np.full(n, -np.inf)
+        dp[limit] = 0.0
+        for ts in timestamps:
+            bid, ask = bi[(ts, p)]
+            bb, ba = bo[(ts, p)]
+            buys = sorted(list(ask) + list(ba), key=lambda x: x[0])
+            sells = sorted(list(bid) + list(bb), key=lambda x: -x[0])
+            buy_cash = np.r_[0., np.cumsum([-float(price) for price, qty in buys
+                                             for _ in range(int(qty))])]
+            sell_cash = np.r_[0., np.cumsum([float(price) for price, qty in sells
+                                              for _ in range(int(qty))])]
+            cash = np.full(4 * limit + 1, -np.inf)
+            for delta in range(-2 * limit, 2 * limit + 1):
+                lo = max(0, delta)
+                hi = min(len(buy_cash) - 1, len(sell_cash) - 1 + delta)
+                if hi >= lo:
+                    i = np.arange(lo, hi + 1)
+                    cash[delta + 2 * limit] = np.max(buy_cash[i] + sell_cash[i - delta])
+            dp = np.max(dp[:, None] + cash[diffs], axis=0)
+        bid, ask = bi[(timestamps[-1], p)]
+        mid = (bid[0][0] + ask[0][0]) / 2
+        total += float(np.max(dp + positions * mid))
+    return total
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--algo", nargs="+", default=["round3_strategy.py"])
     p.add_argument("--round", default="Data/Round_3.csv")
     p.add_argument("--full", action="store_true")
+    p.add_argument("--oracle", action="store_true")
     args = p.parse_args()
     products, _, df = read_file(args.round)
     bots = pd.read_csv(args.round[:-4] + "_bots.csv")
@@ -75,6 +110,8 @@ def main():
     for start, w in windows:
         cap = optimistic_bound(products, bi, bo, w)
         print(f"Start {start}, ticks {len(w)}, loose hindsight bound {cap:,.0f}")
+        if args.oracle:
+            print(f"  Relaxed hindsight ceiling: {relaxed_oracle(products, bi, bo, w):,.0f}", flush=True)
         for algo in args.algo:
             pnl, dd = run(algo, products, bi, bo, w)
             print(f"  {algo}: PnL {pnl:,.0f}; max drawdown {dd:,.0f}", flush=True)
