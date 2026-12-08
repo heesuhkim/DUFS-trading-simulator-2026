@@ -50,17 +50,19 @@ STOCK_STEP_VAR = 4.0                                     # per-tick variance of 
 
 class Trader:
     def __init__(self):
+        self.last_mid = {}
         self.closed = ()
         self.kx = []
         self.kp = []
 
-    def _stock_values(self, books, mids):
+    def _stock_values(self, books, mids, live=None):
         """Open stock: its mid. Closed stock (empty book, frozen price): Kalman
         filter on the state [closed stock values..., TRIO noise, PLUS noise],
         where each stock is a random walk, each ETF noise is AR(1), and each
         ETF mid = known part + its closed stocks + its noise (exactly)."""
-        live = {p: any(q > 0 for side in ("BUY", "SELL") for q in books[p][side].values())
-                for p in STOCKS}
+        if live is None:
+            live = {p: any(q > 0 for side in ("BUY", "SELL") for q in books[p][side].values())
+                    for p in STOCKS}
         closed = tuple(p for p in STOCKS if not live[p])
         val = {p: mids[p] for p in STOCKS}
         known = {e: sum(q * mids[p] for p, q in ETF_WEIGHTS[e].items() if p not in closed)
@@ -103,18 +105,33 @@ class Trader:
         return val
 
     def run(self, state):
+        try:
+            return self._run(state)
+        except Exception:
+            # Never let an unexpected book crash the whole run.
+            return []
+
+    def _run(self, state):
         books = state.orderbook
+        has_book = {p: p in books and bool(books[p]["BUY"]) and bool(books[p]["SELL"])
+                    for p in PRODUCTS}
         for p in PRODUCTS:
-            if p not in books or not books[p]["BUY"] or not books[p]["SELL"]:
-                return []
-        mids = {p: (max(books[p]["BUY"]) + min(books[p]["SELL"])) / 2 for p in PRODUCTS}
-        fair = self._stock_values(books, mids)
+            if has_book[p]:
+                self.last_mid[p] = (max(books[p]["BUY"]) + min(books[p]["SELL"])) / 2
+        if any(p not in self.last_mid for p in PRODUCTS):
+            return []
+        mids = dict(self.last_mid)
+        # A stock with an empty book (or only zero-volume levels) counts as closed.
+        live = {p: has_book[p] and any(q > 0 for side in ("BUY", "SELL")
+                                       for q in books[p][side].values())
+                for p in STOCKS}
+        fair = self._stock_values(books, mids, live)
         for e, w in ETF_WEIGHTS.items():
             fair[e] = sum(q * fair[p] for p, q in w.items())
 
         orders = []
         for p in PRODUCTS:
-            if p in self.closed:
+            if p in self.closed or not has_book[p]:
                 continue
             book = books[p]
             pos = int(state.positions.get(p, 0))

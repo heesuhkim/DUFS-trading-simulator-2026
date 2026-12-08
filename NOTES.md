@@ -182,6 +182,10 @@ Six overlapping windows: mean $284k, worst $268k, max drawdown under $13k.
   `tools/etf_stress.py`: extra overlapping closures 913k / 898k / 1,017k; ETF noise smoothed away 7k-33k.
   `tools/r3_synth.py`: synthetic datasets (random closures, other noise levels); beats the
   previous filter on 11 of 12 seeds.
+- Hardened: a stock with an empty book counts as closed (last mid kept) and any exception returns
+  no orders instead of crashing. With GOOG's book empty for ticks 300-600 the hardened version
+  keeps 950k (old: 774k). A 120-config random search of the order-placement settings found
+  nothing better than the current ones.
 - Ceiling: `tools/oracle_bound.py` (perfect foresight, book + bot liquidity, 40-lot limit)
   gives 1.35M on the official window, so ~$2.5M is out of reach; we are at ~71% of it.
 - Best possible without foresight: value iteration on the AR(1) noise with real book depth gives

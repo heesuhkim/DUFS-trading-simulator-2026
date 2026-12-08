@@ -5,6 +5,7 @@
    flip in the ETF noise is mostly gone.
 2. Extra closures: NVDA closed for ticks 300-1200 and ANT for 600-900 (so two
    stocks are closed at once), books emptied, prices frozen, no bot flow.
+3. Empty book: GOOG's book is an empty dict for ticks 300-600 (no levels at all).
 
 Usage: python tools/etf_stress.py --algo round3_strategy.py
 """
@@ -84,6 +85,27 @@ def main():
         path = closures(args.round, tmp)
         res = [backtest.run(path, args.algo, w)["pnl"] for w in windows(path)]
         print("Extra closures (NVDA, ANT overlapping):", [round(r) for r in res])
+
+    src = open(args.algo).read()
+    with tempfile.TemporaryDirectory() as tmp:
+        algo = os.path.join(tmp, "empty_book.py")
+        with open(algo, "w") as f:
+            f.write(src + """
+
+class _EmptyBook(Trader):
+    _n = 0
+
+    def run(self, state):
+        self._n += 1
+        if 300 <= self._n < 600:
+            state.orderbook["GOOG"] = {"BUY": {}, "SELL": {}}
+        return super().run(state)
+
+
+Trader = _EmptyBook
+""")
+        res = [backtest.run(args.round, algo, w)["pnl"] for w in windows(args.round)]
+        print("GOOG book empty for ticks 300-600:", [round(r) for r in res])
 
 
 if __name__ == "__main__":
