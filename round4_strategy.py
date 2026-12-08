@@ -9,9 +9,10 @@ def ncdf(x):
 
 class Trader:
     P = dict(sig=13.0, e_opt=0.0, take=3.0, skew_o=0.07, skew_b=0.05, btc_edge=1,
-             V=68, dmax=30, btc_q=20, mode='opt', e_opt0=0, det=25, det_thr=26, hold=3, jump=80, cool=12, pj=0.0, jwin=40, jsize=450, sweep=12, surge=1, skew_o3=0.0, band=0, wm=1.0, take_model=0, qplan=1, kmax=1)
+             V=68, dmax=30, btc_q=20, mode='opt', e_opt0=0, det=25, det_thr=26, hold=3, jump=80, cool=12, pj=0.0, jwin=40, jsize=450, sweep=12, surge=1, skew_o3=0.0, band=0, wm=1.0, take_model=0, qplan=1, kmax=2, tgt=20, joint=1, lam=0.05, band2=0.0)
 
     VQ = (55, 60, 62, 65, 67, 69, 71, 74, 77, 82)
+    VQ5 = (57, 63, 68, 72, 79)
 
     def __init__(self):
         self.tick = 0
@@ -113,6 +114,66 @@ class Trader:
             return [], None, 0.0
         return best
 
+    def side_cands(self, lv, Pbot, fv, cap_take):
+        """Ask-view candidates: (takes, took, cost, r, ahead, edge). lv ascending."""
+        P = self.P
+        out = [([], 0, 0.0, None, 0, 0.0)]
+        n = len(lv)
+        cost = 0.0; took = 0; takes = []
+        for k in range(0, n + 1):
+            if k > 0:
+                px, q = lv[k - 1]
+                if px >= Pbot or k > P['kmax'] or took + q > cap_take:
+                    break
+                cost += q * (px - fv); took += q; takes = takes + [(px, q)]
+            lo = lv[k - 1][0] if k > 0 else None
+            cands = set(lv[j][0] - 1 for j in range(k, n))
+            if lo is not None:
+                cands.add(lo)
+            cands.add(Pbot - 1)
+            for r in cands:
+                if r > Pbot - 1 or (lo is not None and r < lo):
+                    continue
+                edge = r - fv
+                if edge < P['e_opt']:
+                    continue
+                ahead = sum(lv[j][1] for j in range(k, n) if lv[j][0] <= r)
+                out.append((list(takes), took, cost, r, ahead, edge))
+        return out
+
+    def joint(self, ra, Pa, rb_neg, Pb_neg, fv, pos1):
+        P = self.P
+        VQ = self.VQ5
+        A = self.side_cands(ra, Pa, fv, LIMIT - pos1)
+        best = None; bestv = -1e18
+        lam = P['lam']; tgt = P['tgt']; band = P['band2']
+        for (ta, ba, ca, rA, aA, eA) in A:
+            B = self.side_cands(rb_neg, Pb_neg, -fv, LIMIT + pos1 + ba)
+            for (tb, sb, cb, rB, aB, eB) in B:
+                pt = pos1 + ba - sb
+                acc = 0.0
+                for vb in VQ:
+                    sold = 0
+                    if rA is not None:
+                        sold = vb - aA
+                        if sold < 0: sold = 0
+                        if sold > LIMIT + pt: sold = LIMIT + pt
+                    pm = pt - sold
+                    for vs in VQ:
+                        bought = 0
+                        if rB is not None:
+                            bought = vs - aB
+                            if bought < 0: bought = 0
+                            if bought > LIMIT - pm: bought = LIMIT - pm
+                        pe = pm + bought
+                        d = abs(pe - tgt) - band
+                        pen = lam * d * d if d > 0 else 0.0
+                        acc += sold * eA + bought * eB - pen
+                v = acc / (len(VQ) * len(VQ)) - ca - cb
+                if v > bestv:
+                    bestv = v; best = (ta, rA, tb, rB)
+        return best
+
     def _run(self, state):
         self.tick += 1
         P = self.P
@@ -188,7 +249,7 @@ class Trader:
                 fj = 100.0 * ncdf((S + P['jsize'] - info['K']) / (P['sig'] * sqrt(n)))
                 fv = fv + P['pj'] * (fj - fv)
             p = pos.get(prod, 0)
-            fva = fv - P['skew_o'] * p
+            fva = fv - P['skew_o'] * (p - P['tgt'])
             # remaining book after value takes
             ra = [[px, q] for px, q in la]
             rb = [[px, q] for px, q in lb]
@@ -206,7 +267,17 @@ class Trader:
             ra = [l for l in ra if l[1] > 0]
             rb = [l for l in rb if l[1] > 0]
             pos1 = p + bought - sold
-            if P['qplan']:
+            if P['joint']:
+                ta, rA, tb, rB = self.joint(ra, Pa, [[-x, q] for x, q in rb], -Pb, fv, pos1)
+                for px, k in ta:
+                    out.append(Order(prod, int(px), k))
+                for px, k in tb:
+                    out.append(Order(prod, int(-px), -k))
+                if rA is not None and 0 < rA <= 99:
+                    out.append(Order(prod, int(rA), -2 * LIMIT))
+                if rB is not None and 0 < -rB <= 99:
+                    out.append(Order(prod, int(-rB), 2 * LIMIT))
+            elif P['qplan']:
                 # ask side: bot buys V at up to Pa. plan = (takes from ra, rest price)
                 pa_t, pa_r, va = self.plan(ra, Pa, fva, LIMIT - pos1, LIMIT + pos1, +1)
                 for px, k in pa_t:
