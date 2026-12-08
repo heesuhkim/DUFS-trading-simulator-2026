@@ -186,6 +186,11 @@ Six overlapping windows: mean $284k, worst $268k, max drawdown under $13k.
   no orders instead of crashing. With GOOG's book empty for ticks 300-600 the hardened version
   keeps 950k (old: 774k). A 120-config random search of the order-placement settings found
   nothing better than the current ones.
+- 8 Dec, final: Heesuh's ChatGPT version adds (a) fill-aware inside-spread ETF quotes (price chosen
+  to maximise edge x expected bot fill, fill curve calibrated on window 1) and (b) a single Kalman
+  state across closures with 0.18 stock-return correlation (real: 0.10-0.22). Official 969,422;
+  windows 904k / 1,021k; full 5,000 ticks 3.19M; beats the previous version on every window and
+  stress test, and on 6 of 8 synthetic seeds (+1.1k mean, even with independent synthetic stocks).
 - Ceiling: `tools/oracle_bound.py` (perfect foresight, book + bot liquidity, 40-lot limit)
   gives 1.35M on the official window, so ~$2.5M is out of reach; we are at ~71% of it.
 - Best possible without foresight: value iteration on the AR(1) noise with real book depth gives
