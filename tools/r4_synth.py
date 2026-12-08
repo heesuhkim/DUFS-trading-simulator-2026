@@ -1,7 +1,7 @@
 import numpy as np, pandas as pd, os
 from math import erf, sqrt
 def Phi(x): return 0.5*(1+erf(x/sqrt(2)))
-def gen(seed, out, p_jump=0.5, p_rev=0.2, p_decoy=0.3, sig=12.3, qsig=12.5, ticks=4999, life=499):
+def gen(seed, out, p_jump=0.5, p_rev=0.2, p_decoy=0.3, sig=12.3, qsig=12.5, ticks=4999, life=499, vmean=68, v1mean=21):
     R=np.random.default_rng(seed)
     T=np.arange(1,ticks+1)*100
     nl=10
@@ -75,10 +75,10 @@ def gen(seed, out, p_jump=0.5, p_rev=0.2, p_decoy=0.3, sig=12.3, qsig=12.5, tick
             b2=max(b1-int(R.integers(1,8)),2); b3=max(b2-int(R.integers(1,8)),1)
             if b2>=b1: b2=b1-1
             if b3>=b2: b3=b2-1
-            bl=[(b1,int(R.normal(21,4))),(b2,int(R.normal(41,7))),(b3,int(R.normal(360,15)))]
-            al=[(a1,int(R.normal(21,4))),(a2,int(R.normal(41,7))),(a3,int(R.normal(360,15)))]
+            bl=[(b1,max(1,int(R.normal(v1mean,4)))),(b2,int(R.normal(41,7))),(b3,int(R.normal(360,15)))]
+            al=[(a1,max(1,int(R.normal(v1mean,4)))),(a2,int(R.normal(41,7))),(a3,int(R.normal(360,15)))]
             rows.append([t]+[x for pq in bl for x in pq]+[x for pq in al for x in pq]+[name,K[L],exp_tk*100])
-            bv=int(np.clip(R.normal(68,8),43,110)); av=int(np.clip(R.normal(68,8),43,110))
+            bv=int(np.clip(R.normal(vmean,8),20,140)); av=int(np.clip(R.normal(vmean,8),20,140))
             if (L,tk) in opt_surge:
                 sd,v=opt_surge[(L,tk)]
                 if sd=='B': bv=int(v)

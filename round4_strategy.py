@@ -9,7 +9,7 @@ def ncdf(x):
 
 class Trader:
     P = dict(sig=13.0, e_opt=0.0, take=3.0, skew_o=0.07, skew_b=0.05, btc_edge=1,
-             V=68, dmax=30, btc_q=20, mode='opt', e_opt0=0, det=25, det_thr=26, hold=3, jump=80, cool=12, pj=0.0, jwin=40, jsize=450, sweep=12, surge=1, skew_o3=0.0, band=0, wm=1.0, take_model=0)
+             V=68, dmax=30, btc_q=20, mode='opt', e_opt0=0, det=25, det_thr=26, hold=3, jump=80, cool=12, pj=0.0, jwin=40, jsize=450, sweep=12, surge=1, skew_o3=0.0, band=0, wm=1.0, take_model=0, qplan=1, kmax=1)
 
     VQ = (55, 60, 62, 65, 67, 69, 71, 74, 77, 82)
 
@@ -64,6 +64,53 @@ class Trader:
             # fallback: quote at fair+e beyond book
             p = int(ceil(fv + e)) if sign > 0 else int(floor(fv - e))
             return p
+        return best
+
+    def plan(self, lv, Pbot, fv, cap_take, cap_rest, sign):
+        """Ask-side view: lv ascending [[price, vol]], bot buys up to Pbot.
+        Returns (takes [(price, qty)], rest price, expected value)."""
+        P = self.P
+        best = (None, None, 0.0)
+        n = len(lv)
+        VQ = self.VQ
+        cost = 0.0; took = 0; takes = []
+        for k in range(0, n + 1):
+            if k > 0:
+                px, q = lv[k - 1]
+                if px >= Pbot:
+                    break
+                if took + q > cap_take or k > P['kmax']:
+                    break
+                cost += q * (px - fv); took += q; takes = takes + [(px, q)]
+            lo = lv[k - 1][0] if k > 0 else None
+            cands = set()
+            for j in range(k, n):
+                cands.add(lv[j][0] - 1)
+            if lo is not None:
+                cands.add(lo)
+            cands.add(Pbot - 1)
+            for r in cands:
+                if r > Pbot - 1 or (lo is not None and r < lo):
+                    continue
+                edge = r - fv
+                if edge < P['e_opt']:
+                    continue
+                ahead = 0
+                for j in range(k, n):
+                    if lv[j][0] <= r:
+                        ahead += lv[j][1]
+                cap = cap_rest + took
+                fill = 0.0
+                for vv in VQ:
+                    f = vv - ahead
+                    if f > 0:
+                        fill += f if f < cap else cap
+                fill /= len(VQ)
+                val = fill * edge - cost
+                if val > best[2]:
+                    best = (list(takes), r, val)
+        if best[1] is None:
+            return [], None, 0.0
         return best
 
     def _run(self, state):
@@ -141,25 +188,42 @@ class Trader:
                 fj = 100.0 * ncdf((S + P['jsize'] - info['K']) / (P['sig'] * sqrt(n)))
                 fv = fv + P['pj'] * (fj - fv)
             p = pos.get(prod, 0)
-            fva = fv - P['skew_o'] * p - P['skew_o3'] * p * p * p / 6400.0
-            cap_b = LIMIT - p; cap_s = LIMIT + p
-            fvt = (fv_model if P['take_model'] else fv) - P['skew_o'] * p
-            for px, q in la:
-                if px <= fvt - P['take'] and cap_b > 0:
-                    k = min(q, cap_b); out.append(Order(prod, int(px), k)); cap_b -= k
-            for px, q in lb:
-                if px >= fvt + P['take'] and cap_s > 0:
-                    k = min(q, cap_s); out.append(Order(prod, int(px), -k)); cap_s -= k
-            if P['mode'] == 'opt':
-                ask = self.choose(la, fva, cap_s, +1, P['V'], P['dmax'], P['e_opt'])
-                bid = self.choose(lb, fva, cap_b, -1, P['V'], P['dmax'], P['e_opt'])
+            fva = fv - P['skew_o'] * p
+            # remaining book after value takes
+            ra = [[px, q] for px, q in la]
+            rb = [[px, q] for px, q in lb]
+            Pa = la[-1][0]
+            Pb = lb[-1][0]
+            bought = 0; sold = 0
+            for lvl in ra:
+                if lvl[0] <= fva - P['take'] and LIMIT - p - bought > 0:
+                    k = min(lvl[1], LIMIT - p - bought)
+                    out.append(Order(prod, int(lvl[0]), k)); bought += k; lvl[1] -= k
+            for lvl in rb:
+                if lvl[0] >= fva + P['take'] and LIMIT + p - bought + sold > 0:
+                    k = min(lvl[1], LIMIT + p - bought + sold)
+                    out.append(Order(prod, int(lvl[0]), -k)); sold += k; lvl[1] -= k
+            ra = [l for l in ra if l[1] > 0]
+            rb = [l for l in rb if l[1] > 0]
+            pos1 = p + bought - sold
+            if P['qplan']:
+                # ask side: bot buys V at up to Pa. plan = (takes from ra, rest price)
+                pa_t, pa_r, va = self.plan(ra, Pa, fva, LIMIT - pos1, LIMIT + pos1, +1)
+                for px, k in pa_t:
+                    out.append(Order(prod, int(px), k)); pos1 += k
+                pb_t, pb_r, vb = self.plan([[-x, q] for x, q in rb], -Pb, -fva, LIMIT + pos1, LIMIT - pos1, +1)
+                for px, k in pb_t:
+                    out.append(Order(prod, int(-px), -k)); pos1 -= k
+                if pa_r is not None and 0 < pa_r <= 99:
+                    out.append(Order(prod, int(pa_r), -2 * LIMIT))
+                if pb_r is not None and 0 < -pb_r <= 99:
+                    out.append(Order(prod, int(-pb_r), 2 * LIMIT))
             else:
-                bid = min(lb[0][0] + 1, int(floor(fva - P['e_opt'])))
-                ask = max(la[0][0] - 1, int(ceil(fva + P['e_opt'])))
-            if P['band'] and p > P['band']: cap_b = 0
-            if P['band'] and p < -P['band']: cap_s = 0
-            if bid is not None and bid >= 1 and cap_b > 0:
-                out.append(Order(prod, int(bid), cap_b))
-            if ask is not None and 0 < ask <= 99 and cap_s > 0:
-                out.append(Order(prod, int(ask), -cap_s))
+                cap_b = LIMIT - pos1; cap_s = LIMIT + pos1
+                ask = self.choose(ra or la, fva, cap_s, +1, P['V'], P['dmax'], P['e_opt'])
+                bid = self.choose(rb or lb, fva, cap_b, -1, P['V'], P['dmax'], P['e_opt'])
+                if bid is not None and bid >= 1 and cap_b > 0:
+                    out.append(Order(prod, int(bid), cap_b))
+                if ask is not None and 0 < ask <= 99 and cap_s > 0:
+                    out.append(Order(prod, int(ask), -cap_s))
         return out
