@@ -9,7 +9,7 @@ def ncdf(x):
 
 class Trader:
     P = dict(sig=13.0, e_opt=0.0, take=3.0, skew_o=0.07, skew_b=0.05, btc_edge=1,
-             V=68, dmax=30, btc_q=20, mode='opt', e_opt0=0, det=25, det_thr=26, hold=3, jump=80, cool=12, pj=0.0, jwin=40, jsize=450, sweep=12, surge=1)
+             V=68, dmax=30, btc_q=20, mode='opt', e_opt0=0, det=25, det_thr=26, hold=3, jump=80, cool=12, pj=0.0, jwin=40, jsize=450, sweep=12, surge=1, skew_o3=0.0, band=0, wm=1.0, take_model=0)
 
     VQ = (55, 60, 62, 65, 67, 69, 71, 74, 77, 82)
 
@@ -77,6 +77,9 @@ class Trader:
         if bl and al:
             self.S = (bl[0][0] + al[0][0]) / 2
         S = self.S
+        Sp = getattr(self, 'Sprev', None)
+        if Sp is None: Sp = S
+        self.Sprev = S
         if S is None:
             return out
         self.bpos_prev = pos.get('BTC_SPOT', 0) if not (bl and al) else self.bpos_prev
@@ -129,17 +132,23 @@ class Trader:
             info = self.opts[prod]
             n = max(1, LIFE - (self.tick - info['open']))
             fv = 100.0 * ncdf((S - info['K']) / (P['sig'] * sqrt(n)))
+            fv_model = fv
+            if P['wm'] > 0:
+                fv_prev = 100.0 * ncdf((Sp - info['K']) / (P['sig'] * sqrt(n + 1)))
+                mm = (lb[0][0] + la[0][0]) / 2.0
+                fv = (1 - P['wm']) * fv + P['wm'] * (mm + fv - fv_prev)
             if P['pj'] > 0 and n <= P['jwin']:
                 fj = 100.0 * ncdf((S + P['jsize'] - info['K']) / (P['sig'] * sqrt(n)))
                 fv = fv + P['pj'] * (fj - fv)
             p = pos.get(prod, 0)
-            fva = fv - P['skew_o'] * p
+            fva = fv - P['skew_o'] * p - P['skew_o3'] * p * p * p / 6400.0
             cap_b = LIMIT - p; cap_s = LIMIT + p
+            fvt = (fv_model if P['take_model'] else fv) - P['skew_o'] * p
             for px, q in la:
-                if px <= fva - P['take'] and cap_b > 0:
+                if px <= fvt - P['take'] and cap_b > 0:
                     k = min(q, cap_b); out.append(Order(prod, int(px), k)); cap_b -= k
             for px, q in lb:
-                if px >= fva + P['take'] and cap_s > 0:
+                if px >= fvt + P['take'] and cap_s > 0:
                     k = min(q, cap_s); out.append(Order(prod, int(px), -k)); cap_s -= k
             if P['mode'] == 'opt':
                 ask = self.choose(la, fva, cap_s, +1, P['V'], P['dmax'], P['e_opt'])
@@ -147,6 +156,8 @@ class Trader:
             else:
                 bid = min(lb[0][0] + 1, int(floor(fva - P['e_opt'])))
                 ask = max(la[0][0] - 1, int(ceil(fva + P['e_opt'])))
+            if P['band'] and p > P['band']: cap_b = 0
+            if P['band'] and p < -P['band']: cap_s = 0
             if bid is not None and bid >= 1 and cap_b > 0:
                 out.append(Order(prod, int(bid), cap_b))
             if ask is not None and 0 < ask <= 99 and cap_s > 0:
