@@ -255,20 +255,45 @@ class Trader:
             fy.append([row[j]+row[j+1]+row[j+2]+row[j+3]+row[j+4] for j in range(len(X)-4)])
         m = len(X) - 4
         ll = self.jl_ll
+        # CG-R4-15: discounted challenger and persistent change gate.
+        fast = getattr(self, 'jl_fast', ll[:])
         k = 0
         for ia in range(m):
             r0, r1, r2, r3, r4 = fy[ia], fy[ia+1], fy[ia+2], fy[ia+3], fy[ia+4]
             for ib in range(m):
-                ll[k] += log(0.025 + 0.975*(r0[ib]+r1[ib]+r2[ib]+r3[ib]+r4[ib])/25.0)
+                inc = log(0.025 + 0.975*(r0[ib]+r1[ib]+r2[ib]+r3[ib]+r4[ib])/25.0)
+                ll[k] += inc
+                fast[k] = 0.998*fast[k] + inc
                 k += 1
         top = max(ll)
         self.jl_ll = [v-top for v in ll]
+        ft = max(fast)
+        self.jl_fast = [v-ft for v in fast]
         self.liq_obs += 1
         if self.liq_obs >= 40 and self.liq_obs % 20 == 0:
             w = [exp(v*0.35) for v in self.jl_ll]
             W = sum(w)
             c = sum(wi*ci for wi, ci in zip(w, self.jl_c))/W
             h = sum(wi*hi for wi, hi in zip(w, self.jl_h))/W
+            fw = [exp(v*0.35) for v in self.jl_fast]
+            F = sum(fw)
+            fc = sum(wi*ci for wi, ci in zip(fw, self.jl_c))/F
+            fh = sum(wi*hi for wi, hi in zip(fw, self.jl_h))/F
+            # Require persistent disagreement, with posterior support for a
+            # displacement from the cumulative estimate, not merely from zero.
+            mass = sum(wi for wi, ci, hi in zip(fw, self.jl_c, self.jl_h)
+                       if abs(ci-c) >= 12 or abs(hi-h) >= 12)/F
+            evidence = self.liq_obs >= 400 and mass >= 0.95 and max(abs(fc-c), abs(fh-h)) >= 14
+            streak = getattr(self, 'jl_change_streak', 0)
+            self.jl_change_streak = min(6, streak+1) if evidence else max(0, streak-1)
+            active = getattr(self, 'jl_change_active', False)
+            if self.jl_change_streak >= 4:
+                active = True
+            elif self.jl_change_streak == 0:
+                active = False
+            self.jl_change_active = active
+            if active:
+                c, h, w, W = fc, fh, fw, F
             self.jl_est = (round(c, 1), round(h, 1))
             # CG-R4-14: allow moderate persistent common shifts only after
             # substantial evidence, using posterior mass outside the nominal band.
