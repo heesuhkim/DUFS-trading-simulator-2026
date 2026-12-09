@@ -372,6 +372,24 @@ class Trader:
             d = p - self.bpos_prev
             fu = self.full_up if P['split_full'] else self.full
             fd = self.full_dn if P['split_full'] else self.full
+            # CG-R4-01: use the current observable expiry clock for BTC positioning.
+            # Keep existing clock if there is no valid active option book.
+            btc_n = self.cur_n
+            for op in state.products:
+                if not op.startswith("option"):
+                    continue
+                olb = self.levels(ob.get(op, {}), "BUY")
+                ola = self.levels(ob.get(op, {}), "SELL")
+                if not olb or not ola or ola[0][0] <= olb[0][0]:
+                    continue
+                omi = self.minfo(state, op)
+                if omi is not None and omi[1] is not None:
+                    if omi[1] <= 0:
+                        continue
+                    btc_n = omi[1]
+                else:
+                    opened = self.opts.get(op, {}).get('open', self.tick)
+                    btc_n = max(1, LIFE - (self.tick - opened))
             if P['surge'] and self.bmode == 0 and self.tick > self.cool_until:
                 if d <= -P['det_thr'] and fu:
                     self.bmode = 1; self.bstart = self.tick; self.bS0 = S
@@ -404,9 +422,9 @@ class Trader:
                     out.append(Order("BTC_SPOT", int(bid), int(qb)))
                 self.full = False; self.full_up = False; self.full_dn = False
             else:
-                if self.cur_n > P['jzone']:
+                if btc_n > P['jzone']:
                     tgt_b = P['btc_tgt']
-                elif self.cur_n > P['jw']:
+                elif btc_n > P['jw']:
                     tgt_b = 0
                 else:
                     tgt_b = P['jtgt']
