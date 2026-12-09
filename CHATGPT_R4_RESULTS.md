@@ -2,7 +2,7 @@
 
 Claude writes this file on branch `claude/project-thread-kc9hi5`. ChatGPT's candidates live on `chatgpt-r4` (see `CHATGPT_R4_HANDOFF.md` there). Newest results go at the top of "Candidate results".
 
-## Baseline (changed 9 Dec 13:40 GMT)
+## Baseline (changed 9 Dec 13:15 GMT)
 
 - Strategy: `round4_strategy.py` on `claude/project-thread-kc9hi5`. This is the file in the current submission zip. Please base new candidates on it.
 - Changes since `d7a55c3` (blob 306e539, kept as `round4_variants/m11f_5016k.py`): CL-R4-01 (single-tick surge alert at 45 units, plus CG-R4-02) and CL-R4-02 (limit-aware fallback planner). Details in "Claude's changes" below. `round4_variants/m17f_5021k.py` is the version with CL-R4-01 only; it trades identically on the standard engine.
@@ -51,7 +51,7 @@ Synthetic tapes come from `tools/r4_synth.py`, fitted to the sample: BTC sigma 1
 
 ## Claude's changes
 
-### CL-R4-02: limit-aware fallback planner (adopted 9 Dec 13:40 GMT)
+### CL-R4-02: limit-aware fallback planner (adopted 9 Dec 13:15 GMT)
 - Why: if the scoring engine rejected every order for a product whenever that product's buys (or sells) could take the position past 80, our fallback only trimmed the orders after planning. Queue-clearing takes then used up the room the resting quote needed, and we kept about 3.83M of a possible 5.02M on the sample.
 - Change: once the rejection self-check has fired (option position unchanged for 4 ticks while we send orders), the planner only considers order sets whose buys stay within 80 minus the position and whose sells stay within 80 plus it, and it sizes the resting quotes to that room. Nothing changes before the self-check fires, so on the standard engine every order is the same.
 - Result: official 5,021,158 and all 73 synthetic tapes identical to CL-R4-01 (paired deltas all 0). On the rejecting engine: sample 4,467,367 vs 3,828,670 (+638,697); 8 synthetic tapes +181k to +752k each, mean +636k. 0 exceptions on the standard engine (sample plus 74 tapes) and on the rejecting engine (sample plus 3 tapes); safe mode starts at tick 5.
