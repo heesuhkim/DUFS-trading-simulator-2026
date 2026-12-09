@@ -46,7 +46,8 @@ Synthetic tapes come from `tools/r4_synth.py`, fitted to the sample: BTC sigma 1
 - During a surge alert, refusing to sell options to the surge: -187k on the sample. Selling to the surge buyers is the most profitable thing we do (20-57k per surge on the sample, about 130 units a tick each way through queue clearing at the level-3 price minus 1), even though half the surges pay out.
 - Lifting option fair value toward 100 during an alert (30%): -46k on the sample.
 - Selling BTC down to flat with a sweep right after a jump: -3k. We already go short after jumps by selling into the tail of the BTC buy surge, which is what caught the sample's one reversal.
-- BTC position at the jump is already +80 at all 4 sample jumps (97% of the maximum capture on sample-like synthetic tapes).
+- BTC jump capture is maxed out: with the current zip, BTC is at +80 at every jump on the sample and on the base16, F and F1 synthetic sets (100% of the possible gain; it was 85-97% on synthetic tapes before the single-tick alert).
+- PnL per option life by event type, current zip, sample plus 73 synthetic tapes: quiet 461k, decoy 468k, jump 517k, jump then reversal 541k. No event type loses money; the weakest lives are the low bot-volume tapes (V50).
 
 ## Claude's changes
 
