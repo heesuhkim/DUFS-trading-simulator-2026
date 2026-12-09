@@ -9,7 +9,7 @@ def ncdf(x):
 
 class Trader:
     P = dict(sig=13.0, e_opt=0.0, take=3.0, skew_o=0.07, skew_b=0.05, btc_edge=1,
-             V=68, dmax=30, btc_q=20, mode='opt', e_opt0=0, det=25, det_thr=26, hold=3, jump=80, cool=12, pj=0.0, jwin=40, jsize=450, sweep=12, surge=1, skew_o3=0.0, band=0, wm=1.0, take_model=0, qplan=1, kmax=2, tgt=20, joint=1, lam=0.05, band2=0.0)
+             V=68, dmax=30, btc_q=20, mode='opt', e_opt0=0, det=25, det_thr=26, hold=3, jump=80, cool=12, pj=0.0, jwin=40, jsize=450, sweep=12, surge=1, skew_o3=0.0, band=0, wm=1.0, take_model=0, qplan=1, kmax=2, tgt=20, joint=1, lam=0.05, band2=0.0, ctest=1, ct_max=8, ct_thr=30)
 
     VQ = (55, 60, 62, 65, 67, 69, 71, 74, 77, 82)
     VQ5 = (57, 63, 68, 72, 79)
@@ -24,6 +24,12 @@ class Trader:
         self.bS0 = None
         self.full = False
         self.cool_until = 0
+        self.clear_ok = None if self.P['ctest'] else True
+        self.kmax_eff = self.P['kmax']
+        self.ct_pending = None
+        self.ct_yes = 0
+        self.ct_no = 0
+        self.ct_side = 1
 
     @staticmethod
     def levels(book, side):
@@ -123,7 +129,7 @@ class Trader:
         for k in range(0, n + 1):
             if k > 0:
                 px, q = lv[k - 1]
-                if px >= Pbot or k > P['kmax'] or took + q > cap_take:
+                if px >= Pbot or k > self.kmax_eff or took + q > cap_take:
                     break
                 cost += q * (px - fv); took += q; takes = takes + [(px, q)]
             lo = lv[k - 1][0] if k > 0 else None
@@ -173,6 +179,45 @@ class Trader:
                 if v > bestv:
                     bestv = v; best = (ta, rA, tb, rB)
         return best
+
+    def minfo(self, state, prod):
+        """(strike, ticks_left or None) from state.market_info when the engine provides it."""
+        try:
+            mi = getattr(state, 'market_info', None)
+            if not mi or prod not in mi:
+                return None
+            d = mi[prod]
+            K = float(d['strike'])
+            tl = None
+            ts = getattr(state, 'timestamp', None)
+            ex = d.get('expiry_timestamp') if hasattr(d, 'get') else None
+            if ts is not None and ex is not None:
+                tl = int(round((float(ex) - float(ts)) / 100.0))
+            return (K, tl)
+        except Exception:
+            return None
+
+    def ctest_update(self, prod, p):
+        """Score last tick's one-sided two-level clearing test from our position change."""
+        t = self.ct_pending
+        self.ct_pending = None
+        if t is None or t['prod'] != prod:
+            return
+        if t['side'] > 0:
+            filled = t['p0'] + t['take'] - p      # units the bot bought from us
+        else:
+            filled = p - t['p0'] + t['take']      # units the bot sold to us
+        # cleared book: the bot fills us for its whole size; otherwise the 2 levels it still sees come first
+        if filled >= self.P['ct_thr']:
+            self.ct_yes += 1
+        else:
+            self.ct_no += 1
+        if self.ct_yes >= 3 and self.ct_yes >= self.ct_no + 2:
+            self.clear_ok = True
+        elif self.ct_no >= 3 and self.ct_no >= self.ct_yes + 2:
+            self.clear_ok = False
+        elif self.ct_yes + self.ct_no >= self.P['ct_max']:
+            self.clear_ok = self.ct_yes > self.ct_no
 
     def _run(self, state):
         self.tick += 1
@@ -239,6 +284,13 @@ class Trader:
                 self.opts[prod] = dict(open=self.tick, K=S)
             info = self.opts[prod]
             n = max(1, LIFE - (self.tick - info['open']))
+            mi = self.minfo(state, prod)
+            if mi is not None:
+                info['K'] = mi[0]
+                if mi[1] is not None:
+                    if mi[1] <= 0:
+                        continue
+                    n = max(1, mi[1])
             fv = 100.0 * ncdf((S - info['K']) / (P['sig'] * sqrt(n)))
             fv_model = fv
             if P['wm'] > 0:
@@ -267,6 +319,29 @@ class Trader:
             ra = [l for l in ra if l[1] > 0]
             rb = [l for l in rb if l[1] > 0]
             pos1 = p + bought - sold
+            if self.ct_pending is not None:
+                self.ctest_update(prod, p)
+            if self.clear_ok is None:
+                # one-sided test: take the first two levels on one side, rest just inside level 3,
+                # nothing on the other side. If our takes clear the queue the bot fills us for its
+                # whole size; if not, it fills the two market levels first and us only for the excess.
+                side = self.ct_side
+                lvls = ra if side > 0 else rb
+                if len(lvls) >= 3:
+                    q12 = lvls[0][1] + lvls[1][1]
+                    room = (LIMIT - pos1) if side > 0 else (LIMIT + pos1)
+                    if 40 <= q12 <= room:
+                        r = lvls[2][0] - 1 if side > 0 else lvls[2][0] + 1
+                        for px, q in lvls[:2]:
+                            out.append(Order(prod, int(px), int(q) * side))
+                        if side > 0:
+                            out.append(Order(prod, int(max(r, lvls[1][0])), -2 * LIMIT))
+                        else:
+                            out.append(Order(prod, int(min(r, lvls[1][0])), 2 * LIMIT))
+                        self.ct_pending = dict(prod=prod, side=side, p0=pos1, take=int(q12))
+                        self.ct_side = -side
+                        continue
+            self.kmax_eff = P['kmax'] if self.clear_ok is True else 0
             if P['joint']:
                 ta, rA, tb, rB = self.joint(ra, Pa, [[-x, q] for x, q in rb], -Pb, fv, pos1)
                 for px, k in ta:
