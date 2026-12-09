@@ -270,7 +270,15 @@ class Trader:
             c = sum(wi*ci for wi, ci in zip(w, self.jl_c))/W
             h = sum(wi*hi for wi, hi in zip(w, self.jl_h))/W
             self.jl_est = (round(c, 1), round(h, 1))
-            self.liq_shift = int(2*floor(c/2+0.5)) if abs(c) >= P['jl_cband'] else 0
+            # CG-R4-14: allow moderate persistent common shifts only after
+            # substantial evidence, using posterior mass outside the nominal band.
+            band = P['jl_cband']
+            if self.liq_obs >= 1000 and abs(c) >= 6:
+                direction = 1 if c > 0 else -1
+                confidence = sum(wi for wi, ci in zip(w, self.jl_c) if direction*ci >= 6)/W
+                if confidence >= 0.98:
+                    band = 6
+            self.liq_shift = int(2*floor(c/2+0.5)) if abs(c) >= band else 0
             self.imb_shift = int(2*floor(h/2+0.5)) if self.liq_obs >= P['jl_hn'] and abs(h) >= P['jl_hband'] else 0
 
     def learn_liquidity(self, lp, observed):
