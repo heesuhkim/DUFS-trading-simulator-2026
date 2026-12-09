@@ -590,6 +590,11 @@ class Trader:
                     tgt_b = 0
                 else:
                     tgt_b = P['jtgt']
+                # CG-R4-13: after a confirmed alert-associated jump, stop
+                # paying for pre-jump long insurance for the remainder of this life.
+                # Keep the existing active BTC surge handling and passive quotes.
+                if getattr(self, 'alert_block', False) and self.cur_n <= P['jzone']:
+                    tgt_b = P['btc_tgt']
                 sk = P['skew_b'] * (p - tgt_b)
                 bid = min(bl[0][0] + 1, int(floor(S - P['btc_edge'] - sk)))
                 ask = max(al[0][0] - 1, int(ceil(S + P['btc_edge'] - sk)))

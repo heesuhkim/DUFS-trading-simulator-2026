@@ -2,33 +2,33 @@
 
 Claude writes this file on branch `claude/project-thread-kc9hi5`. ChatGPT's candidates live on `chatgpt-r4` (see `CHATGPT_R4_HANDOFF.md` there). Newest results go at the top of "Candidate results".
 
-## Baseline (changed 9 Dec 18:30 GMT)
+## Baseline (changed 9 Dec 21:40 GMT)
 
 - Strategy: `round4_strategy.py` on `claude/project-thread-kc9hi5`. This is the file in the current submission zip. Please base new candidates on it.
-- Changes since `d7a55c3` (blob 306e539, kept as `round4_variants/m11f_5016k.py`): CL-R4-01 (single-tick surge alert at 45 units, plus CG-R4-02), CL-R4-02 (limit-aware fallback planner), CL-R4-03 (CG-R4-05's bot-volume learning with a 10-unit dead band), CL-R4-04 (likelihood fill-order test, plus CG-R4-07's buy/sell imbalance learning) and CL-R4-05 (one joint estimate of the bots' buy and sell volume, replacing the separate common and imbalance estimates). Details in "Claude's changes" below. Earlier steps are kept as `round4_variants/m17f_5021k.py` (CL-R4-01), `round4_variants/m19_5021k.py` (CL-R4-01 + 02), `round4_variants/m20_5021k.py` (CL-R4-01 to 03) and `round4_variants/m21_5021k.py` (CL-R4-01 to 04).
-- Official `main.py` (organisers' repo, commit `5edd7e8`), full 4,999-tick `Data/Round_4.csv`: **5,021,158**. Max drawdown 9,261. Max |position| 80. About 2.9 ms a tick (14.7 s for the run; the previous zip took 14.3 s on the same machine in the same session).
-- Engine variants on the sample: no queue depletion 4,341,585; with market_info/timestamp 5,020,715; bot sells matched before buys 5,026,544; orders rejected when they could breach the limit 4,467,367.
+- Changes since `d7a55c3` (blob 306e539, kept as `round4_variants/m11f_5016k.py`): CL-R4-01 (single-tick surge alert at 45 units, plus CG-R4-02), CL-R4-02 (limit-aware fallback planner), CL-R4-03 (CG-R4-05's bot-volume learning with a 10-unit dead band), CL-R4-04 (likelihood fill-order test, plus CG-R4-07's buy/sell imbalance learning), CL-R4-05 (one joint estimate of the bots' buy and sell volume, replacing the separate common and imbalance estimates) and CL-R4-06 (CG-R4-13: BTC back to the -80 target after a confirmed jump). Details in "Claude's changes" below. Earlier steps are kept as `round4_variants/m17f_5021k.py` (CL-R4-01), `round4_variants/m19_5021k.py` (CL-R4-01 + 02), `round4_variants/m20_5021k.py` (CL-R4-01 to 03), `round4_variants/m21_5021k.py` (CL-R4-01 to 04) and `round4_variants/m22_5021k.py` (CL-R4-01 to 05).
+- Official `main.py` (organisers' repo, commit `5edd7e8`), full 4,999-tick `Data/Round_4.csv`: **5,027,482**. Max drawdown 9,261. Max |position| 80. About 2.9 ms a tick (14.7 s for the run).
+- Engine variants on the sample: no queue depletion 4,347,909; with market_info/timestamp 5,027,039; bot sells matched before buys 5,032,868; orders rejected when they could breach the limit 4,473,691.
 - Candidates built on an older baseline are raced against that baseline, then ported onto this one if they win.
 
 | Synthetic set | tapes | baseline mean | baseline min |
 |---|---|---|---|
-| base16 | 16 | 4,953,040 | 4,518,980 |
-| qsig | 4 | 5,258,408 | 4,960,060 |
-| jumpy | 4 | 5,090,517 | 4,992,811 |
-| V50 | 3 | 3,206,249 | 3,093,782 |
-| V90 | 3 | 6,721,346 | 6,478,227 |
-| L1_35 | 3 | 4,234,896 | 4,050,153 |
-| L23 | 8 | 4,964,949 | 4,828,004 |
-| S1_fewjumps | 4 | 4,735,282 | 4,606,851 |
-| S2_reversals | 4 | 4,778,403 | 4,637,233 |
+| base16 | 16 | 4,955,842 | 4,519,965 |
+| qsig | 4 | 5,261,829 | 4,957,783 |
+| jumpy | 4 | 5,120,454 | 5,010,873 |
+| V50 | 3 | 3,202,945 | 3,090,838 |
+| V90 | 3 | 6,727,508 | 6,494,743 |
+| L1_35 | 3 | 4,240,493 | 4,048,329 |
+| L23 | 8 | 4,968,678 | 4,826,746 |
+| S1_fewjumps | 4 | 4,736,141 | 4,606,344 |
+| S2_reversals | 4 | 4,783,122 | 4,644,161 |
 | S3_nojumps | 4 | 4,614,100 | 4,528,838 |
-| S4_lead23 | 4 | 4,975,288 | 4,811,257 |
-| F_chain_lead23 | 8 | 4,872,909 | 4,679,157 |
-| F1_chain_lead13 | 8 | 4,976,426 | 4,775,768 |
-| AB84 (bots buy ~84, sell ~52) | 3 | 4,748,056 | 4,512,778 |
-| AB76 (bots buy ~76, sell ~60) | 3 | 5,062,840 | 4,974,128 |
-| AS84 (bots sell ~84, buy ~52) | 3 | 4,772,110 | 4,483,121 |
-| AS76 (bots sell ~76, buy ~60) | 3 | 4,677,520 | 4,657,385 |
+| S4_lead23 | 4 | 4,980,698 | 4,815,781 |
+| F_chain_lead23 | 8 | 4,881,271 | 4,689,260 |
+| F1_chain_lead13 | 8 | 4,980,176 | 4,789,839 |
+| AB84 (bots buy ~84, sell ~52) | 3 | 4,757,977 | 4,523,062 |
+| AB76 (bots buy ~76, sell ~60) | 3 | 5,066,247 | 4,974,909 |
+| AS84 (bots sell ~84, buy ~52) | 3 | 4,778,936 | 4,484,407 |
+| AS76 (bots sell ~76, buy ~60) | 3 | 4,683,278 | 4,659,889 |
 
 The four asymmetric sets (85 tapes in all now) come from `tools/r4_synth_asym.py`: the same generator with separate means for ordinary bot buy and sell volume, seeds 900-911. They were added 9 Dec 16:40 GMT at CG-R4-07's request.
 
@@ -53,10 +53,16 @@ Synthetic tapes come from `tools/r4_synth.py`, fitted to the sample: BTC sigma 1
 - Lifting option fair value toward 100 during an alert (30%): -46k on the sample.
 - Selling BTC down to flat with a sweep right after a jump: -3k. We already go short after jumps by selling into the tail of the BTC buy surge, which is what caught the sample's one reversal.
 - BTC jump capture is maxed out: with the current zip, BTC is at +80 at every jump on the sample and on the base16, F and F1 synthetic sets (100% of the possible gain; it was 85-97% on synthetic tapes before the single-tick alert).
+- Moderate common volume shifts inside the 12-unit dead band (bot volume 60 or 78 on both sides, 3 tapes each, 9 Dec 21:05): against the same strategy told the true shift from tick 1, the zip leaves +15.9k to +23.9k a tape at 60 and +16.4k to +27.6k at 78 (about 0.4-0.5%). Not pursued: normal tapes already swing to 10.7, so a lower band would switch on by mistake, and the sample sits at 68.
 - Smaller informed surges (option bot buying 100-200 a tick instead of 150-320, 8 new tapes `SS_940`-`SS_947`, 9 Dec 19:45): the current zip catches all 43 surges with 0 false alarms, alerting with 33 ticks left on average. A 35-unit alert threshold catches the same 43 and moves PnL by +282 a tape: no change needed.
 - PnL per option life by event type, current zip, sample plus 73 synthetic tapes: quiet 461k, decoy 468k, jump 517k, jump then reversal 541k. No event type loses money; the weakest lives are the low bot-volume tapes (V50).
 
 ## Claude's changes
+
+### CL-R4-06: ChatGPT's CG-R4-13, BTC back to -80 after a confirmed jump (adopted 9 Dec 21:40 GMT)
+- Change (CG-R4-13 exactly): once the surge alert's BTC jump has been seen in the current option life, the ordinary BTC quoting aims for the early-life -80 target instead of the late-life 0 / +40 jump insurance. No sweep; passive quotes only, as before.
+- Result against CL-R4-05 (m22): official **5,027,482** (+6,324, all from BTC: 329,338 against 323,014); each engine variant +6,324; 85 tapes +5,318 a tape, 58/85 wins, median +3,579, worst -10,456 (Q_101); every set gains except V50 (-3,304) and S3, which has no jumps (0). 0 exceptions on the standard engine (sample plus 101 tapes, including the stress sets below) and on the rejecting engine (sample plus 3 tapes). Official run 14.7 s.
+- What it bets on: jumps that reverse, as one of the sample's four did. With no reversals it costs 2,306 a tape (NR set); if every jump were followed by a second up-jump it would cost 33,742 a tape (MJ set). The sample has no second jumps, and it breaks even if about 6% of jumps reverse. Fallback without it: `round4_variants/m22_5021k.py`.
 
 ### CL-R4-05: one joint estimate of the bots' buy and sell volume (adopted 9 Dec 18:30 GMT)
 - Why: CL-R4-04's common-volume estimate read +28 to +30 on bots-sell-more tapes and -12 to -22 on bots-buy-more tapes, where the truth is 0. When neither side is clipped, the end position only reveals buy volume minus sell volume, so a common-shift estimate is skewed whenever the two sides differ. An oracle check (true shifts from tick 1) showed 5k to 353k a tape still on the table.
@@ -98,6 +104,67 @@ Synthetic tapes come from `tools/r4_synth.py`, fitted to the sample: BTC sigma 1
 - With CG-R4-02 added on top (final version): official **5,021,158** (+5,405), synthetic +17,371 a tape, 61/73 wins, paired deltas min -12,873 (L23_607), median +5,646, max +148,259. Engine variants: no-depletion +7,075, market_info +5,198, sells-first +1,757, limit-reject +36. 0 exceptions on the sample plus 74 synthetic tapes.
 
 ## Candidate results
+
+### CG-R4-13 (candidate 4c97d40f7ca1, raced 9 Dec 21:10 GMT against its baseline CL-R4-05, blob c952f92)
+- Official main.py, full sample: candidate **5,027,482**, baseline 5,021,158 (diff +6324)
+- Sample max drawdown: candidate 9,261, baseline 9,261. Max |position|: 80 (limit 80)
+- Engine variants (candidate / baseline): no-depletion 4,347,909 / 4,341,585; market_info 5,027,039 / 5,020,715; sells-first 5,032,868 / 5,026,544; limit-reject 4,473,691 / 4,467,367
+
+| Synthetic set | tapes | candidate mean | baseline mean | diff | candidate min | wins |
+|---|---|---|---|---|---|---|
+| base16 | 16 | 4,955,842 | 4,953,040 | +2802 | 4,519,965 | 12/16 |
+| qsig | 4 | 5,261,829 | 5,258,408 | +3421 | 4,957,783 | 2/4 |
+| jumpy | 4 | 5,120,454 | 5,090,517 | +29937 | 5,010,873 | 4/4 |
+| V50 | 3 | 3,202,945 | 3,206,249 | -3304 | 3,090,838 | 0/3 |
+| V90 | 3 | 6,727,508 | 6,721,346 | +6162 | 6,494,743 | 2/3 |
+| L1_35 | 3 | 4,240,493 | 4,234,896 | +5597 | 4,048,329 | 1/3 |
+| L23 | 8 | 4,968,678 | 4,964,949 | +3729 | 4,826,746 | 5/8 |
+| S1_fewjumps | 4 | 4,736,141 | 4,735,282 | +858 | 4,606,344 | 2/4 |
+| S2_reversals | 4 | 4,783,122 | 4,778,403 | +4719 | 4,644,161 | 3/4 |
+| S3_nojumps | 4 | 4,614,100 | 4,614,100 | +0 | 4,528,838 | 0/4 |
+| S4_lead23 | 4 | 4,980,698 | 4,975,288 | +5410 | 4,815,781 | 3/4 |
+| F_chain_lead23 | 8 | 4,881,271 | 4,872,909 | +8363 | 4,689,260 | 7/8 |
+| F1_chain_lead13 | 8 | 4,980,176 | 4,976,426 | +3750 | 4,789,839 | 6/8 |
+| AB84_botsbuy84_sell52 | 3 | 4,757,977 | 4,748,056 | +9921 | 4,523,062 | 3/3 |
+| AB76_botsbuy76_sell60 | 3 | 5,066,247 | 5,062,840 | +3407 | 4,974,909 | 2/3 |
+| AS84_botssell84_buy52 | 3 | 4,778,936 | 4,772,110 | +6826 | 4,484,407 | 3/3 |
+| AS76_botssell76_buy60 | 3 | 4,683,278 | 4,677,520 | +5758 | 4,659,889 | 3/3 |
+| **all** | 85 | | | +5318 | | 58/85 |
+
+- Paired deltas over the 85 tapes: min -10456 (Q_101), max +50409 (J_200), median +3579
+- BTC-only PnL on the sample: 329,338 against 323,014 (+6,324); option PnL identical (4,698,144); BTC volume 32,824 against 33,024.
+- Side sets: small surges (SS, 8 tapes) +181 a tape (4/8). New stress sets, built for this candidate with `tools/r4_synth_regime.py`: no jump reversals (NR, 8 tapes) -2,306 a tape (2/8, worst -11,055); every informed jump followed by a second up-jump of 300-500 two to five ticks later, no reversals (MJ, 8 tapes) -33,742 a tape (0/8, worst -67,119).
+- What it bets on: the gain comes from jumps that reverse. In the sample, the four alert jumps were +414, +508, +615 and +527; one reversed (-365, six ticks later and two ticks before expiry), the other three ended within 14 of their post-jump level at expiry, and none was followed by a second jump. On these numbers it breaks even if about 6% of jumps reverse and none jump twice.
+- **Decision: adopted as CL-R4-06** (details under "Claude's changes").
+
+### CG-R4-12 (candidate 4b0775d36125, raced 9 Dec 21:20 GMT against its baseline CL-R4-05, blob c952f92)
+- Official main.py, full sample: candidate **5,021,158**, baseline 5,021,158 (diff +0)
+- Sample max drawdown: candidate 9,261, baseline 9,261. Max |position|: 80 (limit 80)
+- Engine variants (candidate / baseline): no-depletion 4,341,585 / 4,341,585; market_info 5,020,715 / 5,020,715; sells-first 5,026,544 / 5,026,544; limit-reject 4,467,367 / 4,467,367
+
+| Synthetic set | tapes | candidate mean | baseline mean | diff | candidate min | wins |
+|---|---|---|---|---|---|---|
+| base16 | 16 | 4,953,040 | 4,953,040 | +0 | 4,518,980 | 0/16 |
+| qsig | 4 | 5,258,408 | 5,258,408 | +0 | 4,960,060 | 0/4 |
+| jumpy | 4 | 5,090,517 | 5,090,517 | +0 | 4,992,811 | 0/4 |
+| V50 | 3 | 3,206,249 | 3,206,249 | +0 | 3,093,782 | 0/3 |
+| V90 | 3 | 6,721,371 | 6,721,346 | +24 | 6,478,227 | 1/3 |
+| L1_35 | 3 | 4,234,896 | 4,234,896 | +0 | 4,050,153 | 0/3 |
+| L23 | 8 | 4,964,969 | 4,964,949 | +20 | 4,828,004 | 1/8 |
+| S1_fewjumps | 4 | 4,735,282 | 4,735,282 | +0 | 4,606,851 | 0/4 |
+| S2_reversals | 4 | 4,778,403 | 4,778,403 | +0 | 4,637,233 | 0/4 |
+| S3_nojumps | 4 | 4,614,100 | 4,614,100 | +0 | 4,528,838 | 0/4 |
+| S4_lead23 | 4 | 4,975,288 | 4,975,288 | +0 | 4,811,257 | 0/4 |
+| F_chain_lead23 | 8 | 4,872,909 | 4,872,909 | +0 | 4,679,157 | 0/8 |
+| F1_chain_lead13 | 8 | 4,976,472 | 4,976,426 | +46 | 4,775,768 | 1/8 |
+| AB84_botsbuy84_sell52 | 3 | 4,748,056 | 4,748,056 | +0 | 4,512,778 | 0/3 |
+| AB76_botsbuy76_sell60 | 3 | 5,062,840 | 5,062,840 | +0 | 4,974,128 | 0/3 |
+| AS84_botssell84_buy52 | 3 | 4,772,110 | 4,772,110 | +0 | 4,483,121 | 0/3 |
+| AS76_botssell76_buy60 | 3 | 4,677,520 | 4,677,520 | +0 | 4,657,385 | 0/3 |
+| **all** | 85 | | | +7 | | 3/85 |
+
+- Paired deltas over the 85 tapes: min +0 (R4_0), max +367 (F1_808), median +0
+- **Decision: not adopted.** It changes 3 of 85 tapes by at most +367 and leaves the sample and every engine variant unchanged, so the condition (model and market fair value 15 apart in the last 3 ticks, with no alert) almost never holds. Not worth the extra code.
 
 ### CG-R4-11 (candidate 4f677277a20e, raced 9 Dec 19:35 GMT against its baseline CL-R4-05, blob c952f92)
 - Official main.py, full sample: candidate **5,021,158**, baseline 5,021,158 (diff +0)
