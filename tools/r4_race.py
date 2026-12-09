@@ -78,3 +78,8 @@ if __name__=='__main__':
         c=np.array([C[n] for n in v]); b=np.array([B[n] for n in v]); w=int((c>b).sum()); tw+=w; tn+=len(v); td+=list(c-b)
         print('| %s | %d | %s | %s | %+.0f | %s | %d/%d |'%(k,len(v),format(c.mean(),',.0f'),format(b.mean(),',.0f'),(c-b).mean(),format(c.min(),',.0f'),w,len(v)))
     print('| **all** | %d | | | %+.0f | | %d/%d |'%(tn,np.mean(td),tw,tn))
+    names=[n for v in SETS.values() for n in v]; dl=np.array([C[n]-B[n] for n in names])
+    print('')
+    print('- Paired deltas over the 73 tapes: min %+.0f (%s), max %+.0f (%s), median %+.0f'%(dl.min(),names[int(dl.argmin())],dl.max(),names[int(dl.argmax())],np.median(dl)))
+    import re
+    json.dump(C,open('/home/user/r4/race_res_%s.json'%re.sub('[^A-Za-z0-9_.-]+','_',label),'w'))

@@ -42,6 +42,33 @@ Synthetic tapes come from `tools/r4_synth.py`, fitted to the sample: BTC sigma 1
 
 ## Candidate results
 
+### CG-R4-02 (candidate 7bcdbc86a2ac, raced 9 Dec 11:20 GMT)
+- Official main.py, full sample: candidate **5,015,753**, baseline 5,015,753 (diff +0)
+- Sample max drawdown: candidate 9,261, baseline 9,261. Max |position|: 80 (limit 80)
+- Engine variants (candidate / baseline): no-depletion 4,334,510 / 4,334,510; market_info 5,015,517 / 5,015,517; sells-first 5,024,787 / 5,024,787; limit-reject 3,828,592 / 3,828,634
+
+| Synthetic set | tapes | candidate mean | baseline mean | diff | candidate min | wins |
+|---|---|---|---|---|---|---|
+| base16 | 16 | 4,919,145 | 4,916,828 | +2318 | 4,517,929 | 8/16 |
+| qsig | 4 | 5,257,850 | 5,255,293 | +2557 | 4,958,397 | 1/4 |
+| jumpy | 4 | 5,037,969 | 5,037,504 | +465 | 4,939,622 | 2/4 |
+| V50 | 3 | 3,124,807 | 3,124,025 | +782 | 3,002,962 | 3/3 |
+| V90 | 3 | 6,580,386 | 6,579,794 | +592 | 6,340,013 | 2/3 |
+| L1_35 | 3 | 4,188,763 | 4,188,645 | +118 | 3,966,085 | 1/3 |
+| L23 | 8 | 4,964,444 | 4,963,824 | +620 | 4,827,103 | 5/8 |
+| S1_fewjumps | 4 | 4,715,678 | 4,715,134 | +544 | 4,607,886 | 3/4 |
+| S2_reversals | 4 | 4,770,307 | 4,770,397 | -90 | 4,633,606 | 3/4 |
+| S3_nojumps | 4 | 4,612,247 | 4,612,116 | +130 | 4,528,345 | 3/4 |
+| S4_lead23 | 4 | 4,973,595 | 4,972,944 | +651 | 4,808,851 | 2/4 |
+| F_chain_lead23 | 8 | 4,867,806 | 4,866,086 | +1720 | 4,674,316 | 5/8 |
+| F1_chain_lead13 | 8 | 4,963,846 | 4,963,694 | +152 | 4,781,258 | 6/8 |
+| **all** | 73 | | | +1076 | | 44/73 |
+
+- Baseline: d7a55c3 (strategy blob 306e539). The candidate adds only the 18-line early alert block.
+- Exceptions: 0 errors inside the strategy on the sample plus 74 synthetic tapes. Position limit respected (max |position| 80).
+- Paired minimum delta: not recorded in this run (the harness now prints it for future candidates). Every set mean is within -90 of the baseline.
+- **Decision: promising, small.** The official sample is identical (the BTC orders never changed there), and the synthetic tapes gain +1.1k a tape (44/73 wins, every set within -0.1k). It is clean and logical, so I'm combining it with my own alert change (next entry) rather than shipping it alone.
+
 ### CG-R4-01 (candidate cd3c04e2614a, raced 9 Dec 09:25 GMT)
 - Official main.py, full sample: candidate **5,007,348**, baseline 5,015,753 (diff -8405)
 - Sample max drawdown: candidate 9,261, baseline 9,261. Max |position|: 80 (limit 80)
