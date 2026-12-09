@@ -1,5 +1,5 @@
 from datamodel import Order
-from math import erf, sqrt, floor, ceil
+from math import erf, sqrt, floor, ceil, exp, log
 
 LIMIT = 80
 LIFE = 499
@@ -9,7 +9,7 @@ def ncdf(x):
 
 class Trader:
     P = dict(sig=13.0, e_opt=0.0, take=3.0, skew_o=0.07, skew_b=0.05, btc_edge=1,
-             V=68, dmax=30, btc_q=20, mode='opt', e_opt0=0, det=25, det_thr=26, hold=3, jump=80, cool=12, pj=0.0, jwin=40, jsize=450, sweep=12, surge=1, skew_o3=0.0, band=0, wm=1.0, take_model=0, qplan=1, kmax=1, pen=0.04, pen_c=30.0, dmul=1.2, ctest=1, ct_max=8, ct_thr=30, btc_tgt=-80, full_min=45, jzone=45, vtake=0, late_n=45, late_pc=80.0, late_pen=0.08, late_caps=(20, 40, 60), hdp=2, ptk=(0.33, 0.67), jw=15, jtgt=40, split_full=1, sdet=1, sthr=25, sk=2, sm=2, salert=1, sjump=150, otest=1, ot_n=40, ot_thr=-8.0, sw_pc=-30.0, sw_late_pc=0.0, rtest=1, rt_n=4, SV=(140, 180, 220, 260, 300))
+             V=68, dmax=30, btc_q=20, mode='opt', e_opt0=0, det=25, det_thr=26, hold=3, jump=80, cool=12, pj=0.0, jwin=40, jsize=450, sweep=12, surge=1, skew_o3=0.0, band=0, wm=1.0, take_model=0, qplan=1, kmax=1, pen=0.04, pen_c=30.0, dmul=1.2, ctest=1, ct_max=8, ct_thr=30, btc_tgt=-80, full_min=45, jzone=45, vtake=0, late_n=45, late_pc=80.0, late_pen=0.08, late_caps=(20, 40, 60), hdp=2, ptk=(0.33, 0.67), jw=15, jtgt=40, split_full=1, sdet=1, sthr=45, sk=1, sm=1, salert=1, sjump=150, otest=1, ot_n=40, ot_thr=-8.0, sw_pc=-30.0, sw_late_pc=0.0, rtest=1, rt_n=4, SV=(140, 180, 220, 260, 300))
     HV = {"typ": [-426.26, -415.56, -405.1, -394.88, -384.91, -375.21, -365.78, -356.64, -347.9, -339.49, -331.4, -323.54, -315.86, -308.35, -301.03, -293.84, -286.84, -279.99, -273.02, -266.28, -259.65, -253.06, -246.61, -240.36, -234.28, -228.17, -222.24, -216.34, -210.49, -204.71, -198.89, -193.09, -187.29, -181.61, -176.04, -170.55, -165.13, -159.76, -154.45, -149.18, -144.03, -138.99, -134.11, -129.28, -124.58, -120.04, -115.59, -111.26, -107.05, -102.92, -98.94, -95.17, -91.58, -88.1, -84.66, -81.26, -78.01, -74.91, -71.91, -68.96, -66.14, -63.48, -60.91, -58.32, -55.86, -53.51, -51.23, -49.05, -47.0, -45.02, -43.11, -41.26, -39.44, -37.61, -35.82, -34.09, -32.43, -30.82, -29.15, -27.48, -25.81, -24.22, -22.57, -20.97, -19.47, -17.97, -16.5, -15.09, -13.69, -12.51, -11.24, -10.03, -8.95, -7.97, -7.53, -6.63, -6.18, -5.66, -4.83, -4.02, -3.31, -2.6, -3.62, -3.01, -2.42, -1.88, -1.36, -0.93, -0.5, -0.04, -0.67, -0.36, 0.0, -0.39, -0.17, -3.98, -3.83, -3.88, -5.07, -8.71, -8.44, -8.95, -8.85, -8.84, -10.54, -10.63, -11.31, -11.5, -12.19, -13.04, -14.88, -15.25, -16.13, -17.11, -17.7, -20.1, -20.93, -23.3, -25.67, -27.15, -28.88, -29.7, -30.93, -33.29, -34.27, -35.29, -36.27, -37.31, -38.4, -39.54, -40.77, -42.98, -44.45, -47.24, -49.05, -51.62, -53.14, -54.63, -57.39, -59.01, -63.58], "otm": [-135.88, -127.77, -119.89, -112.38, -105.23, -98.59, -92.27, -86.34, -80.82, -75.66, -70.94, -66.58, -62.5, -58.72, -55.26, -52.17, -49.44, -46.93, -44.65, -42.52, -40.39, -38.5, -36.7, -35.16, -33.76, -32.43, -31.13, -29.83, -28.58, -27.31, -26.03, -24.72, -23.5, -22.23, -20.89, -19.49, -18.05, -16.46, -14.77, -13.13, -11.45, -9.9, -8.51, -7.28, -6.21, -5.22, -4.28, -3.45, -2.74, -2.03, -1.36, -0.86, -0.52, -0.27, -0.07, 0.0, -0.03, -0.1, -0.31, -0.6, -0.97, -1.51, -2.15, -2.86, -3.66, -4.42, -5.18, -6.0, -6.85, -7.78, -8.76, -9.75, -10.82, -11.95, -13.2, -14.47, -15.75, -17.12, -18.52, -19.96, -21.46, -22.96, -24.5, -26.15, -27.86, -29.61, -31.36, -33.12, -34.87, -36.67, -38.51, -40.4, -42.25, -44.15, -46.08, -48.04, -50.03, -52.26, -54.3, -56.36, -58.43, -60.56, -62.71, -64.91, -67.13, -69.73, -71.95, -74.11, -76.26, -78.47, -80.8, -83.05, -85.3, -87.56, -91.52, -93.76, -96.34, -98.73, -100.99, -104.57, -107.19, -109.46, -111.78, -114.13, -116.53, -118.97, -121.44, -123.91, -126.42, -128.96, -131.53, -134.66, -137.29, -139.96, -143.71, -146.92, -150.41, -153.13, -157.28, -160.36, -163.12, -165.89, -168.9, -171.71, -175.33, -178.21, -181.56, -184.5, -187.45, -190.44, -193.78, -197.21, -200.28, -203.79, -207.4, -210.58, -214.38, -217.53, -222.41, -226.8, -230.52], "itm": [-662.27, -655.48, -648.71, -640.98, -634.28, -627.67, -619.66, -613.17, -605.78, -598.5, -592.09, -585.78, -579.52, -573.34, -567.21, -561.05, -554.95, -548.9, -542.88, -536.94, -531.03, -524.97, -518.95, -512.87, -506.82, -500.81, -494.72, -488.64, -482.61, -476.64, -470.78, -464.97, -459.21, -453.5, -447.76, -442.09, -436.39, -430.69, -425.02, -419.35, -413.7, -408.13, -402.6, -397.07, -391.56, -386.12, -380.7, -375.28, -369.9, -364.59, -359.25, -353.95, -348.68, -343.46, -338.29, -333.18, -328.17, -323.22, -318.31, -313.34, -308.44, -303.62, -298.87, -294.14, -289.4, -284.73, -280.11, -275.58, -271.11, -266.65, -262.21, -257.84, -253.4, -249.03, -244.65, -240.33, -236.08, -231.87, -227.69, -223.55, -219.47, -215.38, -211.34, -207.37, -203.46, -199.55, -195.62, -191.66, -187.7, -183.78, -179.9, -176.07, -172.33, -168.6, -164.81, -161.03, -157.28, -153.58, -149.93, -146.35, -142.75, -139.19, -135.72, -132.22, -128.72, -125.26, -121.79, -118.36, -114.99, -111.69, -108.45, -105.27, -102.06, -98.87, -95.69, -92.6, -89.57, -86.6, -83.72, -80.88, -78.11, -75.26, -72.38, -69.52, -66.71, -63.95, -61.28, -58.67, -56.1, -53.54, -51.03, -48.58, -46.17, -44.03, -41.69, -40.13, -37.89, -35.69, -33.99, -33.07, -30.9, -28.68, -26.41, -24.19, -22.5, -20.46, -18.47, -16.58, -14.79, -13.04, -11.36, -9.85, -8.4, -6.99, -5.57, -4.21, -3.03, -1.85, -0.97, -1.15, 0.0]}
 
     VQ = (55, 60, 62, 65, 67, 69, 71, 74, 77, 82)
@@ -33,6 +33,10 @@ class Trader:
         self.ct_side = 1
         self.cur_n = LIFE
         self.last_plan = None
+        self.liq_mus = (44,50,56,62,68,74,80,86,92,98)
+        self.liq_log = [-((m-68)**2)/200.0 for m in self.liq_mus]
+        self.liq_obs = 0
+        self.liq_shift = 0
         self.swap = None if self.P['otest'] else False
         self.res_hist = []
         self.safe = False
@@ -218,19 +222,46 @@ class Trader:
                         result.append((Q + x, (A + price*x)*sign, r*sign, depth, tkx))
         return result
 
-    def joint_orders(self, prod, la, lb, pos, fv, late=False, late_pc=None):
+    def learn_liquidity(self, lp, observed):
+        """Infer persistent ordinary volume from censored net-position outcomes."""
+        if self.clear_ok is not True or self.swap is not False or self.safe:
+            return
+        if lp is None or lp.get('late'):
+            return
+        mus = self.liq_mus
+        V = (55, 62, 68, 74, 82)
+        p0, ar, ad, cap, br, bd = (lp[k] for k in ('p0','ar','ad','acap','br','bd'))
+        for j, m in enumerate(mus):
+            delta = m - 68
+            likelihood = 0.0
+            for v in V:
+                sell = max(0, min(LIMIT+p0, v+delta-ad, cap)) if ar else 0
+                p1 = p0 - sell
+                for w in V:
+                    buy = max(0, min(LIMIT-p1, w+delta-bd)) if br else 0
+                    z = (p1+buy-observed)/5.0
+                    likelihood += exp(-0.5*z*z)
+            self.liq_log[j] += log(0.025+0.975*likelihood/25.0)
+        top = max(self.liq_log)
+        self.liq_log = [v-top for v in self.liq_log]
+        self.liq_obs += 1
+        if self.liq_obs >= 40 and self.liq_obs % 20 == 0:
+            weights = [exp(v*0.35) for v in self.liq_log]
+            mu = sum(m*w for m,w in zip(mus, weights))/sum(weights)
+            self.liq_shift = int(2*floor((mu-68)/2+0.5)) if abs(mu-68)>=5 else 0
+
+    def joint_orders(self, prod, la, lb, pos, fv, late=False):
         km = 2 if self.clear_ok is True else 0
         ptk = self.P['ptk'] if km else ()
         asks = [a + (2*LIMIT,) for a in self.joint_candidates(la, 1, km, ptk)]
         if late:
             asks = asks + [a[:5] + (c,) for a in asks if a[2] for c in self.P['late_caps']]
         bids = self.joint_candidates(lb, -1, km, ptk)
-        V = (55, 62, 68, 74, 82)
+        shift = self.liq_shift if self.clear_ok is True and self.swap is False and not self.safe else 0
+        V = tuple(v+shift for v in (55, 62, 68, 74, 82))
         VA = self.P['SV'] if self.son.get(prod) else V
         penalty = self.P['late_pen'] if late else self.P['pen']
         pc = self.P['late_pc'] if late else self.P['pen_c']
-        if late and late_pc is not None:
-            pc = late_pc
         swp = self.swap is True
         if swp:
             pc = self.P['sw_late_pc'] if late else self.P['sw_pc']
@@ -368,6 +399,24 @@ class Trader:
         self.Sprev = S
         if S is None:
             return out
+        # CG-R4-02: evaluate the existing option-flow alert one tick earlier.
+        # The previous plan's realised position is already observable here.
+        # Do not mutate flags: the ordinary option loop records the observation once.
+        lp0 = self.last_plan
+        if P['salert'] and P['sdet'] and lp0 is not None and lp0.get('late') and not getattr(self, 'alert_block', False):
+            op0 = lp0['prod']
+            if op0 in state.products and op0 in self.opts:
+                lb0 = self.levels(ob.get(op0, {}), 'BUY')
+                la0 = self.levels(ob.get(op0, {}), 'SELL')
+                mi0 = self.minfo(state, op0)
+                n0 = LIFE - (self.tick - self.opts[op0]['open'])
+                if mi0 is not None and mi0[1] is not None:
+                    n0 = mi0[1]
+                if lb0 and la0 and la0[0][0] > lb0[0][0] and n0 > 1:
+                    flag0 = int(int(pos.get(op0, 0)) - lp0['exp_end'] < -P['sthr'])
+                    flags0 = self.sflags.get(op0, []) + [flag0]
+                    if sum(flags0[-P['sm']:]) >= P['sk']:
+                        self.alert = True
         self.bpos_prev = pos.get('BTC_SPOT', 0) if not (bl and al) else self.bpos_prev
         if bl and al:
             p = pos.get("BTC_SPOT", 0)
@@ -469,6 +518,8 @@ class Trader:
                 self.ctest_update(prod, p)
             lp = self.last_plan
             self.last_plan = None
+            if lp is not None and lp['prod'] == prod:
+                self.learn_liquidity(lp, p)
             if self.swap is None and lp is not None and lp['prod'] == prod and not lp.get('late'):
                 self.res_hist.append(p - lp['exp_end'])
                 if len(self.res_hist) >= P['ot_n']:
@@ -520,12 +571,5 @@ class Trader:
                     if la2 and lb2:
                         out.extend(self.joint_orders(prod, la2, lb2, p + bought - sold, fv))
                     continue
-            # Experimental late continuation target: upward-jump exposure matters
-            # only when a jump can change the binary payoff. All inputs observable.
-            late_pc = None
-            if n <= P['late_n']:
-                jump_fv = 100.0 * ncdf((S + P['jsize'] - info['K']) / (P['sig'] * sqrt(n)))
-                jump_delta = max(0.0, jump_fv - fv_model)
-                late_pc = P['pen_c'] + (P['late_pc'] - P['pen_c']) * min(1.0, jump_delta / 40.0)
-            out.extend(self.joint_orders(prod, la, lb, p, fv, late=(n <= P['late_n']), late_pc=late_pc))
+            out.extend(self.joint_orders(prod, la, lb, p, fv, late=(n <= P['late_n'])))
         return out
