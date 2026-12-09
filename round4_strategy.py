@@ -366,30 +366,30 @@ class Trader:
         self.Sprev = S
         if S is None:
             return out
+        # CG-R4-02: evaluate the existing option-flow alert one tick earlier.
+        # The previous plan's realised position is already observable here.
+        # Do not mutate flags: the ordinary option loop records the observation once.
+        lp0 = self.last_plan
+        if P['salert'] and P['sdet'] and lp0 is not None and lp0.get('late') and not getattr(self, 'alert_block', False):
+            op0 = lp0['prod']
+            if op0 in state.products and op0 in self.opts:
+                lb0 = self.levels(ob.get(op0, {}), 'BUY')
+                la0 = self.levels(ob.get(op0, {}), 'SELL')
+                mi0 = self.minfo(state, op0)
+                n0 = LIFE - (self.tick - self.opts[op0]['open'])
+                if mi0 is not None and mi0[1] is not None:
+                    n0 = mi0[1]
+                if lb0 and la0 and la0[0][0] > lb0[0][0] and n0 > 1:
+                    flag0 = int(int(pos.get(op0, 0)) - lp0['exp_end'] < -P['sthr'])
+                    flags0 = self.sflags.get(op0, []) + [flag0]
+                    if sum(flags0[-P['sm']:]) >= P['sk']:
+                        self.alert = True
         self.bpos_prev = pos.get('BTC_SPOT', 0) if not (bl and al) else self.bpos_prev
         if bl and al:
             p = pos.get("BTC_SPOT", 0)
             d = p - self.bpos_prev
             fu = self.full_up if P['split_full'] else self.full
             fd = self.full_dn if P['split_full'] else self.full
-            # CG-R4-01: use the current observable expiry clock for BTC positioning.
-            # Keep existing clock if there is no valid active option book.
-            btc_n = self.cur_n
-            for op in state.products:
-                if not op.startswith("option"):
-                    continue
-                olb = self.levels(ob.get(op, {}), "BUY")
-                ola = self.levels(ob.get(op, {}), "SELL")
-                if not olb or not ola or ola[0][0] <= olb[0][0]:
-                    continue
-                omi = self.minfo(state, op)
-                if omi is not None and omi[1] is not None:
-                    if omi[1] <= 0:
-                        continue
-                    btc_n = omi[1]
-                else:
-                    opened = self.opts.get(op, {}).get('open', self.tick)
-                    btc_n = max(1, LIFE - (self.tick - opened))
             if P['surge'] and self.bmode == 0 and self.tick > self.cool_until:
                 if d <= -P['det_thr'] and fu:
                     self.bmode = 1; self.bstart = self.tick; self.bS0 = S
@@ -422,9 +422,9 @@ class Trader:
                     out.append(Order("BTC_SPOT", int(bid), int(qb)))
                 self.full = False; self.full_up = False; self.full_dn = False
             else:
-                if btc_n > P['jzone']:
+                if self.cur_n > P['jzone']:
                     tgt_b = P['btc_tgt']
-                elif btc_n > P['jw']:
+                elif self.cur_n > P['jw']:
                     tgt_b = 0
                 else:
                     tgt_b = P['jtgt']
