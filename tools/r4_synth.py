@@ -1,7 +1,7 @@
 import numpy as np, pandas as pd, os
 from math import erf, sqrt
 def Phi(x): return 0.5*(1+erf(x/sqrt(2)))
-def gen(seed, out, p_jump=0.5, p_rev=0.2, p_decoy=0.3, sig=12.3, qsig=12.5, ticks=4999, life=499, vmean=68, v1mean=21):
+def gen(seed, out, p_jump=0.5, p_rev=0.2, p_decoy=0.3, sig=12.3, qsig=12.5, ticks=4999, life=499, vmean=68, v1mean=21, lead=(1,4)):
     R=np.random.default_rng(seed)
     T=np.arange(1,ticks+1)*100
     nl=10
@@ -13,7 +13,7 @@ def gen(seed, out, p_jump=0.5, p_rev=0.2, p_decoy=0.3, sig=12.3, qsig=12.5, tick
         if R.random()<p_jump:
             tau=exp_tick-R.integers(1,14)
             jumps[tau]=jumps.get(tau,0)+R.uniform(380,640)
-            st=tau-R.integers(1,4)
+            st=tau-R.integers(lead[0],lead[1])
             for k in range(st, st+7): btc_surge[k]=('B',R.integers(100,180))
             so=exp_tick-R.integers(30,40)
             for k in range(so, so+R.integers(17,29)): opt_surge[(L,k)]=('B',R.integers(150,320))
