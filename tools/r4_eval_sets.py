@@ -7,7 +7,11 @@ def one(a):
 SETS={'sample':['/home/user/foxhenderson/dufs-trading-simulator-2026/Data/Round_4.csv'],
       'base16':['/home/user/r4/syn/R4_%d.csv'%i for i in range(16)],
       'L23':['/home/user/r4/syn/L23_%d.csv'%i for i in range(600,608)],
-      'jumpy':['/home/user/r4/syn/J_%d.csv'%i for i in range(200,204)]}
+      'jumpy':['/home/user/r4/syn/J_%d.csv'%i for i in range(200,204)],
+      'S1':['/home/user/r4/syn/S1_%d.csv'%i for i in range(700,704)],
+      'S2':['/home/user/r4/syn/S2_%d.csv'%i for i in range(704,708)],
+      'S3':['/home/user/r4/syn/S3_%d.csv'%i for i in range(708,712)],
+      'S4':['/home/user/r4/syn/S4_%d.csv'%i for i in range(712,716)]}
 if __name__=='__main__':
     sets=sys.argv[1].split(',')
     cfgs=[json.loads(x) for x in sys.argv[2:]]
