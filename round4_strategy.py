@@ -241,6 +241,7 @@ class Trader:
                 hv = self.HV[cls]
         best = -float('inf')
         pair = None
+        safe = bool(getattr(self, 'safe', False))
         for a in asks:
             aq, ac, ar, ad, ak, acap = a
             if ar and ar <= lb[0][0]:
@@ -254,24 +255,35 @@ class Trader:
                     continue
                 if (ar and br and ar <= br) or (br and br >= la[0][0]):
                     continue
+                if safe:
+                    # Engines that reject over-limit order sets check each side against the start position.
+                    room_b = LIMIT - pos - aq
+                    room_s = LIMIT + pos - bq
+                    if room_b < 0 or room_s < 0:
+                        continue
+                    acap_e = min(acap, room_s)
+                    bcap_e = room_b
+                else:
+                    acap_e = acap
+                    bcap_e = 2*LIMIT
                 value = (aq-bq)*fv-ac+bc
                 score = 0.0
                 if swp:
                     for w in V:
-                        buy = max(0, min(LIMIT-p0, w-bd)) if br else 0
+                        buy = max(0, min(LIMIT-p0, w-bd, bcap_e)) if br else 0
                         buy_gain = buy*(fv-br)
                         p1 = p0+buy
                         for v in VA:
-                            sell = max(0, min(LIMIT+p1, v-ad, acap)) if ar else 0
+                            sell = max(0, min(LIMIT+p1, v-ad, acap_e)) if ar else 0
                             end = p1-sell
                             score += buy_gain + sell*(ar-fv) - penalty*(end-pc)*(end-pc)/2
                 else:
                   for v in VA:
-                    sell = max(0, min(LIMIT+p0, v-ad, acap))
+                    sell = max(0, min(LIMIT+p0, v-ad, acap_e))
                     sell_gain = sell*(ar-fv)
                     p1 = p0-sell
                     for w in V:
-                        buy = max(0, min(LIMIT-p1, w-bd))
+                        buy = max(0, min(LIMIT-p1, w-bd, bcap_e))
                         end = p1+buy
                         if hv is None:
                             score += sell_gain + buy*(fv-br) - penalty*(end-pc)*(end-pc)/2
@@ -279,36 +291,36 @@ class Trader:
                             score += sell_gain + buy*(fv-br) + hv[int(end) + LIMIT]
                 val = value + score/25
                 if val > best:
-                    best, pair = val, (a,b)
+                    best, pair = val, (a, b, acap_e, bcap_e)
                     exp_end = None
         if pair is None:
             return []
-        a,b = pair
+        a, b, acap_e, bcap_e = pair
         # expected end position for the chosen pair (normal bot volumes)
         aq, ac, ar, ad, atk, acap = a; bq, bc, br, bd, btk = b
         p0 = pos + aq - bq; ends = []; sells = []
         if swp:
             for w in V:
-                buy = max(0, min(LIMIT-p0, w-bd)) if br else 0
+                buy = max(0, min(LIMIT-p0, w-bd, bcap_e)) if br else 0
                 for v in VA:
-                    sell = max(0, min(LIMIT+p0+buy, v-ad, acap)) if ar else 0
+                    sell = max(0, min(LIMIT+p0+buy, v-ad, acap_e)) if ar else 0
                     ends.append(p0+buy-sell); sells.append(sell)
         else:
           for v in VA:
-            sell = max(0, min(LIMIT+p0, v-ad, acap)) if ar else 0
+            sell = max(0, min(LIMIT+p0, v-ad, acap_e)) if ar else 0
             p1 = p0 - sell
             for w in V:
-                buy = max(0, min(LIMIT-p1, w-bd)) if br else 0
+                buy = max(0, min(LIMIT-p1, w-bd, bcap_e)) if br else 0
                 ends.append(p1+buy); sells.append(sell)
-        self.last_plan = dict(late=late, prod=prod, pos=pos, exp_end=sum(ends)/len(ends), max_end=max(ends), min_end=min(ends), p0=p0, ar=ar, ad=ad, acap=acap, br=br, bd=bd)
+        self.last_plan = dict(late=late, prod=prod, pos=pos, exp_end=sum(ends)/len(ends), max_end=max(ends), min_end=min(ends), p0=p0, ar=ar, ad=ad, acap=acap_e, br=br, bd=bd)
         # Enforce intermediate as well as final position capacity by ordering the sweeps.
         buy_orders = [Order(prod, int(px), int(q)) for px,q in a[4]]
         sell_orders = [Order(prod, int(px), -int(q)) for px,q in b[4]]
         orders = buy_orders + sell_orders if pos+a[0] <= LIMIT else sell_orders + buy_orders
-        if a[2]:
-            orders.append(Order(prod, int(a[2]), -int(a[5])))
-        if b[2]:
-            orders.append(Order(prod, int(b[2]), 2*LIMIT))
+        if a[2] and acap_e > 0:
+            orders.append(Order(prod, int(a[2]), -int(acap_e)))
+        if b[2] and bcap_e > 0:
+            orders.append(Order(prod, int(b[2]), int(bcap_e)))
         return orders
 
     def minfo(self, state, prod):

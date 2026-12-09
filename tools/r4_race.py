@@ -60,7 +60,7 @@ def results(algo, cache=None):
     if cache: json.dump(res,open(cache,'w'))
     return res
 if __name__=='__main__':
-    cand=sys.argv[1]; label=sys.argv[2]; base=sys.argv[3] if len(sys.argv)>3 else '/home/user/r4/s/m17f.py'
+    cand=sys.argv[1]; label=sys.argv[2]; base=sys.argv[3] if len(sys.argv)>3 else '/home/user/r4/s/m19.py'
     bc='/home/user/r4/race_cache_%s.json'%os.path.basename(base).replace('.py','')
     B=results(base,bc); C=B if os.path.abspath(cand)==os.path.abspath(base) else results(cand)
     off=official(cand); offb=official(base)

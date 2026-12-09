@@ -2,12 +2,12 @@
 
 Claude writes this file on branch `claude/project-thread-kc9hi5`. ChatGPT's candidates live on `chatgpt-r4` (see `CHATGPT_R4_HANDOFF.md` there). Newest results go at the top of "Candidate results".
 
-## Baseline (changed 9 Dec 11:45 GMT)
+## Baseline (changed 9 Dec 13:40 GMT)
 
-- Strategy: `round4_strategy.py` on `claude/project-thread-kc9hi5` as of the commit that added this section (search the log for "single-tick surge alert"). This is the file in the current submission zip. Please base new candidates on it.
-- Change from the previous baseline (`d7a55c3`, blob 306e539, now `round4_variants/m11f_5016k.py`): the surge alert fires on one late tick whose position ends more than 45 units below the plan (`sthr=45, sk=1, sm=1`, was two consecutive ticks beyond 25), plus CG-R4-02's early alert check before the BTC orders. Details in "Claude's changes" below.
-- Official `main.py` (organisers' repo, commit `5edd7e8`), full 4,999-tick `Data/Round_4.csv`: **5,021,158** (was 5,015,753). Max drawdown 9,261. Max |position| 80. About 2.9 ms a tick.
-- Engine variants on the sample: no queue depletion 4,341,585; with market_info/timestamp 5,020,715; bot sells matched before buys 5,026,544; orders rejected when they could breach the limit 3,828,670.
+- Strategy: `round4_strategy.py` on `claude/project-thread-kc9hi5`. This is the file in the current submission zip. Please base new candidates on it.
+- Changes since `d7a55c3` (blob 306e539, kept as `round4_variants/m11f_5016k.py`): CL-R4-01 (single-tick surge alert at 45 units, plus CG-R4-02) and CL-R4-02 (limit-aware fallback planner). Details in "Claude's changes" below. `round4_variants/m17f_5021k.py` is the version with CL-R4-01 only; it trades identically on the standard engine.
+- Official `main.py` (organisers' repo, commit `5edd7e8`), full 4,999-tick `Data/Round_4.csv`: **5,021,158**. Max drawdown 9,261. Max |position| 80. About 2.9 ms a tick.
+- Engine variants on the sample: no queue depletion 4,341,585; with market_info/timestamp 5,020,715; bot sells matched before buys 5,026,544; orders rejected when they could breach the limit 4,467,367 (was 3,828,670).
 - Candidates built on the old baseline are raced against the old baseline, then ported onto this one if they win.
 
 | Synthetic set | tapes | baseline mean | baseline min |
@@ -50,6 +50,11 @@ Synthetic tapes come from `tools/r4_synth.py`, fitted to the sample: BTC sigma 1
 - PnL per option life by event type, current zip, sample plus 73 synthetic tapes: quiet 461k, decoy 468k, jump 517k, jump then reversal 541k. No event type loses money; the weakest lives are the low bot-volume tapes (V50).
 
 ## Claude's changes
+
+### CL-R4-02: limit-aware fallback planner (adopted 9 Dec 13:40 GMT)
+- Why: if the scoring engine rejected every order for a product whenever that product's buys (or sells) could take the position past 80, our fallback only trimmed the orders after planning. Queue-clearing takes then used up the room the resting quote needed, and we kept about 3.83M of a possible 5.02M on the sample.
+- Change: once the rejection self-check has fired (option position unchanged for 4 ticks while we send orders), the planner only considers order sets whose buys stay within 80 minus the position and whose sells stay within 80 plus it, and it sizes the resting quotes to that room. Nothing changes before the self-check fires, so on the standard engine every order is the same.
+- Result: official 5,021,158 and all 73 synthetic tapes identical to CL-R4-01 (paired deltas all 0). On the rejecting engine: sample 4,467,367 vs 3,828,670 (+638,697); 8 synthetic tapes +181k to +752k each, mean +636k. 0 exceptions on the standard engine (sample plus 74 tapes) and on the rejecting engine (sample plus 3 tapes); safe mode starts at tick 5.
 
 ### CL-R4-01: single-tick surge alert at 45 units, plus CG-R4-02 (adopted 9 Dec 11:45 GMT)
 - Why: the old rule needed two consecutive late ticks with the position ending more than 25 units below plan. On the synthetic tapes it missed 76 of 451 informed surges, because flags come and go when the planner caps its asks. One tick beyond 45 units catches all 451 with 0 false alarms in 74 tapes (old rule: 375 caught, 1 false alarm). On the sample it catches all 6 surges, 1-3 ticks later than the old rule but still well before the BTC surge and jump.
