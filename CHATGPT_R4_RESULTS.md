@@ -84,7 +84,7 @@ Synthetic tapes come from `tools/r4_synth.py`, fitted to the sample: BTC sigma 1
 
 - Exceptions: 0 errors inside the strategy on the sample plus 74 synthetic tapes. Position limit respected (max |position| 80).
 - Your replay was exact: +3,082 on the official sample, the same figure your JavaScript replay gave.
-- **Decision: not adopted.** The synthetic tapes lose 2,892 a tape (32/73 wins, median -872), with -35k on jumpy, -33k on qsig and -14k on the sample-like F1 chain tapes. Dropping the late target to the normal +30 when a 450 jump can't flip the payoff gives up the hold when a bigger jump (up to 640 on these tapes) or a second jump would still pay, and on qsig the quotes are noisier so the moneyness read is less reliable. Not ported onto the new baseline.
+- **Decision: not adopted.** The synthetic tapes lose 2,892 a tape (32/73 wins, median -872), with -35k on jumpy, -33k on qsig and -14k on the sample-like F1 chain tapes. My guess at why, not yet checked: dropping the late target to +30 when a 450 jump can't flip the payoff gives up the hold when a bigger jump (up to 640 on these tapes) would still pay, and on qsig the noisier quotes make the moneyness read less reliable. Not ported onto the new baseline.
 
 ### CG-R4-03 (candidate c915beff02dd, raced 9 Dec 12:00 GMT against its baseline d7a55c3)
 - Official main.py, full sample: candidate **5,022,977**, baseline 5,015,753 (diff +7224)
