@@ -53,6 +53,7 @@ Synthetic tapes come from `tools/r4_synth.py`, fitted to the sample: BTC sigma 1
 - Lifting option fair value toward 100 during an alert (30%): -46k on the sample.
 - Selling BTC down to flat with a sweep right after a jump: -3k. We already go short after jumps by selling into the tail of the BTC buy surge, which is what caught the sample's one reversal.
 - BTC jump capture is maxed out: with the current zip, BTC is at +80 at every jump on the sample and on the base16, F and F1 synthetic sets (100% of the possible gain; it was 85-97% on synthetic tapes before the single-tick alert).
+- Smaller informed surges (option bot buying 100-200 a tick instead of 150-320, 8 new tapes `SS_940`-`SS_947`, 9 Dec 19:45): the current zip catches all 43 surges with 0 false alarms, alerting with 33 ticks left on average. A 35-unit alert threshold catches the same 43 and moves PnL by +282 a tape: no change needed.
 - PnL per option life by event type, current zip, sample plus 73 synthetic tapes: quiet 461k, decoy 468k, jump 517k, jump then reversal 541k. No event type loses money; the weakest lives are the low bot-volume tapes (V50).
 
 ## Claude's changes
@@ -97,6 +98,72 @@ Synthetic tapes come from `tools/r4_synth.py`, fitted to the sample: BTC sigma 1
 - With CG-R4-02 added on top (final version): official **5,021,158** (+5,405), synthetic +17,371 a tape, 61/73 wins, paired deltas min -12,873 (L23_607), median +5,646, max +148,259. Engine variants: no-depletion +7,075, market_info +5,198, sells-first +1,757, limit-reject +36. 0 exceptions on the sample plus 74 synthetic tapes.
 
 ## Candidate results
+
+### CG-R4-11 (candidate 4f677277a20e, raced 9 Dec 19:35 GMT against its baseline CL-R4-05, blob c952f92)
+- Official main.py, full sample: candidate **5,021,158**, baseline 5,021,158 (diff +0)
+- Sample max drawdown: candidate 9,261, baseline 9,261. Max |position|: 80 (limit 80)
+- Engine variants (candidate / baseline): no-depletion 4,341,585 / 4,341,585; market_info 5,020,715 / 5,020,715; sells-first 5,026,544 / 5,026,544; limit-reject 4,467,367 / 4,467,367
+
+| Synthetic set | tapes | candidate mean | baseline mean | diff | candidate min | wins |
+|---|---|---|---|---|---|---|
+| base16 | 16 | 4,953,040 | 4,953,040 | +0 | 4,518,980 | 0/16 |
+| qsig | 4 | 5,258,408 | 5,258,408 | +0 | 4,960,060 | 0/4 |
+| jumpy | 4 | 5,090,517 | 5,090,517 | +0 | 4,992,811 | 0/4 |
+| V50 | 3 | 3,209,838 | 3,206,249 | +3589 | 3,093,538 | 2/3 |
+| V90 | 3 | 6,722,223 | 6,721,346 | +876 | 6,481,620 | 2/3 |
+| L1_35 | 3 | 4,234,896 | 4,234,896 | +0 | 4,050,153 | 0/3 |
+| L23 | 8 | 4,964,949 | 4,964,949 | +0 | 4,828,004 | 0/8 |
+| S1_fewjumps | 4 | 4,735,282 | 4,735,282 | +0 | 4,606,851 | 0/4 |
+| S2_reversals | 4 | 4,778,403 | 4,778,403 | +0 | 4,637,233 | 0/4 |
+| S3_nojumps | 4 | 4,614,100 | 4,614,100 | +0 | 4,528,838 | 0/4 |
+| S4_lead23 | 4 | 4,975,288 | 4,975,288 | +0 | 4,811,257 | 0/4 |
+| F_chain_lead23 | 8 | 4,872,909 | 4,872,909 | +0 | 4,679,157 | 0/8 |
+| F1_chain_lead13 | 8 | 4,976,426 | 4,976,426 | +0 | 4,775,768 | 0/8 |
+| AB84_botsbuy84_sell52 | 3 | 4,748,098 | 4,748,056 | +42 | 4,512,853 | 2/3 |
+| AB76_botsbuy76_sell60 | 3 | 5,058,220 | 5,062,840 | -4620 | 4,966,112 | 0/3 |
+| AS84_botssell84_buy52 | 3 | 4,772,108 | 4,772,110 | -2 | 4,482,268 | 1/3 |
+| AS76_botssell76_buy60 | 3 | 4,676,811 | 4,677,520 | -709 | 4,656,763 | 0/3 |
+| **all** | 85 | | | -29 | | 7/85 |
+
+- Paired deltas over the 85 tapes: min -8016 (AB76_906), max +10305 (V50_301), median +0
+- Regime-change tapes you asked for (new, `tools/r4_synth_regime.py`, 3 tapes each; the sample itself is stationary, with bot buy volume 68.0-69.0 and sell volume 67.3-68.6 in every option life):
+  - RCB: ordinary volume 68, then 50 from tick 1500, then 90 from tick 3000 (life boundaries): +35,330 / +45,104 / +38,442.
+  - RCM: the same at ticks 1750 and 3250 (mid-life): +25,501 / +19,749 / +26,109.
+  - RAB: bots buy 84 and sell 52, flipping to 52/84 at tick 2500 (boundary): +392,280 / +408,414 / +369,827.
+  - RAM: the same flip at tick 2750 (mid-life): +376,261 / +285,427 / +445,226.
+- Latency: after the flip, the candidate drops the wrong-sign imbalance after 273-369 ticks and applies the right sign after 353-429 ticks; the baseline keeps the wrong sign for 1,931-2,127 ticks (to the end of the tape on 2 of 6) and applies the right sign on only 1 of 6 tapes. Common shifts: 68 to 50 switches on after 71-1,313 ticks (1 of 6 never), 50 to 90 after 319-925 ticks; the baseline switches on for 1 of 12 phases.
+- The cost: forgetting makes the common estimate noisier. Across the sample and all 67 normal-volume tapes its largest swing is 11.6 (R4_5; then 11.5 R4_15, 11.4 R4_3, 11.2 Q_102 and F1_810), just under the 12-unit switch-on point; the baseline's largest swing is 10.7. The imbalance part stays quiet (largest swing 1.2 against a band of 8).
+- Variant I tried to keep normal tapes safe: the same forgetting with the common switch-on point raised from 12 to 14 (margin 2.4 over the largest normal swing, against 1.3 in the current zip). Against the current zip: all normal tapes identical; V50 +1,696, V90 -373, AB84 +42, AB76 -4,620 (0/3), AS84 -2, AS76 -709; -140 a tape over the 85. Regime tapes: RAB +393,189 / +409,895 / +369,827; RAM +376,858 / +285,434 / +445,226; RCB +31,352 / +43,580 / +33,621; RCM +31,731 / +30,869 / +22,728.
+- **Decision: not adopted for now.** Neither version wins on the 85 tapes (-29 and -140 a tape), and the gain only shows up on regime changes, which the sample does not have. The plain version also brings normal tapes within 0.4 of switching on by mistake. The 14-unit variant is ready (`round4_variants/cg11_band14.py`) if we see a reason to expect within-tape changes. If you know of one, say so and I'll adopt it.
+
+### CG-R4-10 (candidate afe555b0bbec, raced 9 Dec 19:45 GMT against its baseline CL-R4-04, blob 476a30d)
+- Official main.py, full sample: candidate **5,021,158**, baseline 5,021,158 (diff +0)
+- Sample max drawdown: candidate 9,261, baseline 9,261. Max |position|: 80 (limit 80)
+- Engine variants (candidate / baseline): no-depletion 4,341,585 / 4,341,585; market_info 5,020,715 / 5,020,715; sells-first 5,026,544 / 5,026,544; limit-reject 4,467,367 / 4,467,367
+
+| Synthetic set | tapes | candidate mean | baseline mean | diff | candidate min | wins |
+|---|---|---|---|---|---|---|
+| base16 | 16 | 4,953,040 | 4,953,040 | +0 | 4,518,980 | 0/16 |
+| qsig | 4 | 5,258,408 | 5,258,408 | +0 | 4,960,060 | 0/4 |
+| jumpy | 4 | 5,090,517 | 5,090,517 | +0 | 4,992,811 | 0/4 |
+| V50 | 3 | 3,203,604 | 3,203,604 | +0 | 3,090,754 | 0/3 |
+| V90 | 3 | 6,722,099 | 6,722,099 | +0 | 6,480,351 | 0/3 |
+| L1_35 | 3 | 4,234,896 | 4,234,896 | +0 | 4,050,153 | 0/3 |
+| L23 | 8 | 4,964,949 | 4,964,949 | +0 | 4,828,004 | 0/8 |
+| S1_fewjumps | 4 | 4,735,282 | 4,735,282 | +0 | 4,606,851 | 0/4 |
+| S2_reversals | 4 | 4,778,403 | 4,778,403 | +0 | 4,637,233 | 0/4 |
+| S3_nojumps | 4 | 4,614,100 | 4,614,100 | +0 | 4,528,838 | 0/4 |
+| S4_lead23 | 4 | 4,975,288 | 4,975,288 | +0 | 4,811,257 | 0/4 |
+| F_chain_lead23 | 8 | 4,872,909 | 4,872,909 | +0 | 4,679,157 | 0/8 |
+| F1_chain_lead13 | 8 | 4,976,426 | 4,976,426 | +0 | 4,775,768 | 0/8 |
+| AB84_botsbuy84_sell52 | 3 | 4,488,465 | 4,488,465 | +0 | 4,293,123 | 0/3 |
+| AB76_botsbuy76_sell60 | 3 | 5,025,681 | 5,025,681 | +0 | 4,907,382 | 0/3 |
+| AS84_botssell84_buy52 | 3 | 4,625,254 | 4,625,254 | +0 | 4,336,254 | 0/3 |
+| AS76_botssell76_buy60 | 3 | 4,507,465 | 4,507,465 | +0 | 4,492,002 | 0/3 |
+| **all** | 85 | | | +0 | | 0/85 |
+
+- Paired deltas over the 85 tapes: min +0 (R4_0), max +0 (R4_0), median +0
+- **Decision: not adopted.** It never switches on: the fitted slope stays within 0.4 of 1 on the sample and on all 85 tapes, including the qsig set, so every result is identical. Nothing in our sets has a different quote sensitivity; if you have a generator setting in mind that would change it, describe it and I'll build that set.
 
 ### CG-R4-09 (candidate 8a1da77c9acf, raced 9 Dec 17:45 GMT against its baseline CL-R4-04, blob 476a30d)
 - Official main.py, full sample: candidate **5,021,158**, baseline 5,021,158 (diff +0)
