@@ -1,7 +1,7 @@
 import numpy as np, pandas as pd, os
 from math import erf, sqrt
 def Phi(x): return 0.5*(1+erf(x/sqrt(2)))
-def gen(seed, out, p_jump=0.5, p_rev=0.2, p_decoy=0.3, sig=12.3, qsig=12.5, ticks=4999, life=499, vmean=68, v1mean=21, vbm=None, vsm=None, lead=(1,4), chain=0, surge=(150,320), p_second=0.0):
+def gen(seed, out, p_jump=0.5, p_rev=0.2, p_decoy=0.3, sig=12.3, qsig=12.5, ticks=4999, life=499, vmean=68, v1mean=21, vbm=None, vsm=None, lead=(1,4), chain=0, surge=(150,320), p_second=0.0, jump=(380,640), qn=0.8):
     R=np.random.default_rng(seed)
     T=np.arange(1,ticks+1)*100
     nl=10
@@ -12,7 +12,7 @@ def gen(seed, out, p_jump=0.5, p_rev=0.2, p_decoy=0.3, sig=12.3, qsig=12.5, tick
         exp_tick=min((L+1)*500, ticks)  # tick index (1-based) of expiry
         if R.random()<p_jump:
             tau=exp_tick-(R.integers(4,14) if chain else R.integers(1,14))
-            jumps[tau]=jumps.get(tau,0)+R.uniform(380,640)
+            jumps[tau]=jumps.get(tau,0)+R.uniform(jump[0],jump[1])
             st=tau-R.integers(lead[0],lead[1])
             for k in range(st, st+7): btc_surge[k]=('B',R.integers(100,180))
             so=exp_tick-(R.integers(32,42) if chain else R.integers(30,40))
@@ -66,7 +66,7 @@ def gen(seed, out, p_jump=0.5, p_rev=0.2, p_decoy=0.3, sig=12.3, qsig=12.5, tick
                 v=160 if tk==exp_tk else 0
                 rows.append([t]+[pay,v]*6+[name,K[L],exp_tk*100]); brows.append([pay,0,pay,0,name,t]); continue
             n=exp_tk-tk
-            noise[L]=0.97*noise[L]+R.normal(0,0.8)
+            noise[L]=0.97*noise[L]+R.normal(0,qn)
             fm=100*Phi((S[i-1]-K[L])/(qsig*sqrt(n)))+noise[L]
             b1=int(round(fm-6.5)); a1=b1+13
             a1=min(a1,97); b1=max(b1,3)
