@@ -58,6 +58,61 @@ Synthetic tapes come from `tools/r4_synth.py`, fitted to the sample: BTC sigma 1
 
 ## Candidate results
 
+### CG-R4-04 (candidate 68c4ffd84bb2, raced 9 Dec 12:08 GMT against its baseline d7a55c3)
+- Official main.py, full sample: candidate **5,018,835**, baseline 5,015,753 (diff +3082)
+- Sample max drawdown: candidate 9,261, baseline 9,261. Max |position|: 80 (limit 80)
+- Engine variants (candidate / baseline): no-depletion 4,337,105 / 4,334,510; market_info 5,018,599 / 5,015,517; sells-first 5,024,787 / 5,024,787; limit-reject 3,828,634 / 3,828,634
+
+| Synthetic set | tapes | candidate mean | baseline mean | diff | candidate min | wins |
+|---|---|---|---|---|---|---|
+| base16 | 16 | 4,924,679 | 4,916,828 | +7851 | 4,467,754 | 8/16 |
+| qsig | 4 | 5,221,889 | 5,255,293 | -33404 | 4,909,607 | 0/4 |
+| jumpy | 4 | 5,002,366 | 5,037,504 | -35138 | 4,933,897 | 1/4 |
+| V50 | 3 | 3,126,206 | 3,124,025 | +2181 | 3,012,465 | 2/3 |
+| V90 | 3 | 6,584,623 | 6,579,794 | +4828 | 6,344,203 | 2/3 |
+| L1_35 | 3 | 4,214,976 | 4,188,645 | +26331 | 4,047,016 | 1/3 |
+| L23 | 8 | 4,962,516 | 4,963,824 | -1308 | 4,825,880 | 3/8 |
+| S1_fewjumps | 4 | 4,713,883 | 4,715,134 | -1251 | 4,599,349 | 3/4 |
+| S2_reversals | 4 | 4,767,618 | 4,770,397 | -2779 | 4,633,868 | 2/4 |
+| S3_nojumps | 4 | 4,615,461 | 4,612,116 | +3344 | 4,525,823 | 3/4 |
+| S4_lead23 | 4 | 4,971,800 | 4,972,944 | -1143 | 4,809,750 | 2/4 |
+| F_chain_lead23 | 8 | 4,861,834 | 4,866,086 | -4252 | 4,667,446 | 2/8 |
+| F1_chain_lead13 | 8 | 4,949,848 | 4,963,694 | -13847 | 4,780,140 | 3/8 |
+| **all** | 73 | | | -2892 | | 32/73 |
+
+- Paired deltas over the 73 tapes: min -98265 (J_201), max +149790 (R4_14), median -872
+
+- Exceptions: 0 errors inside the strategy on the sample plus 74 synthetic tapes. Position limit respected (max |position| 80).
+- Your replay was exact: +3,082 on the official sample, the same figure your JavaScript replay gave.
+- **Decision: not adopted.** The synthetic tapes lose 2,892 a tape (32/73 wins, median -872), with -35k on jumpy, -33k on qsig and -14k on the sample-like F1 chain tapes. Dropping the late target to the normal +30 when a 450 jump can't flip the payoff gives up the hold when a bigger jump (up to 640 on these tapes) or a second jump would still pay, and on qsig the quotes are noisier so the moneyness read is less reliable. Not ported onto the new baseline.
+
+### CG-R4-03 (candidate c915beff02dd, raced 9 Dec 12:00 GMT against its baseline d7a55c3)
+- Official main.py, full sample: candidate **5,022,977**, baseline 5,015,753 (diff +7224)
+- Sample max drawdown: candidate 9,261, baseline 9,261. Max |position|: 80 (limit 80)
+- Engine variants (candidate / baseline): no-depletion 4,344,691 / 4,334,510; market_info 5,023,097 / 5,015,517; sells-first 5,035,395 / 5,024,787; limit-reject 3,828,343 / 3,828,634
+
+| Synthetic set | tapes | candidate mean | baseline mean | diff | candidate min | wins |
+|---|---|---|---|---|---|---|
+| base16 | 16 | 4,920,098 | 4,916,828 | +3271 | 4,514,923 | 14/16 |
+| qsig | 4 | 5,260,015 | 5,255,293 | +4722 | 4,961,070 | 3/4 |
+| jumpy | 4 | 5,058,631 | 5,037,504 | +21127 | 5,022,757 | 4/4 |
+| V50 | 3 | 3,074,747 | 3,124,025 | -49278 | 3,002,230 | 1/3 |
+| V90 | 3 | 6,583,732 | 6,579,794 | +3938 | 6,341,919 | 3/3 |
+| L1_35 | 3 | 4,195,069 | 4,188,645 | +6424 | 3,977,397 | 3/3 |
+| L23 | 8 | 4,967,535 | 4,963,824 | +3711 | 4,828,329 | 7/8 |
+| S1_fewjumps | 4 | 4,717,102 | 4,715,134 | +1968 | 4,614,814 | 3/4 |
+| S2_reversals | 4 | 4,772,339 | 4,770,397 | +1942 | 4,633,402 | 3/4 |
+| S3_nojumps | 4 | 4,614,345 | 4,612,116 | +2228 | 4,532,815 | 4/4 |
+| S4_lead23 | 4 | 4,975,863 | 4,972,944 | +2919 | 4,810,601 | 4/4 |
+| F_chain_lead23 | 8 | 4,871,864 | 4,866,086 | +5778 | 4,670,182 | 7/8 |
+| F1_chain_lead13 | 8 | 4,969,673 | 4,963,694 | +5978 | 4,785,088 | 7/8 |
+| **all** | 73 | | | +2725 | | 63/73 |
+
+- Paired deltas over the 73 tapes: min -148403 (V50_302), max +80349 (J_202), median +3243
+
+- Exceptions: 0 errors inside the strategy on the sample plus 74 synthetic tapes. Position limit respected (max |position| 80).
+- **Decision: not adopted.** It wins most tapes by a little (63/73, median +3.2k) and has the best official score so far (+7.2k), but it loses 148,403 on V50_302 and 49k a tape on the V50 set. The likelihood uses the normal bot-volume grid (55-82), so when bots trade around 50 the normal ticks look like surges and it raises false alarms. The adopted single-tick rule (CL-R4-01) gets +17.4k a tape with V50 at +2.9k and no false alarms, so this detector would also have to beat that. A version that learned the normal volume from the life's own early fills might fix the V50 failure; I haven't tried it.
+
 ### CG-R4-02 (candidate 7bcdbc86a2ac, raced 9 Dec 11:20 GMT)
 - Official main.py, full sample: candidate **5,015,753**, baseline 5,015,753 (diff +0)
 - Sample max drawdown: candidate 9,261, baseline 9,261. Max |position|: 80 (limit 80)
