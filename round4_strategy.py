@@ -380,10 +380,6 @@ class Trader:
         penalty = self.P['late_pen'] if late else self.P['pen']
         pc = self.P['late_pc'] if late else self.P['pen_c']
         swp = self.swap is True
-        # CG-R4-12: taper inventory continuation into terminal settlement.
-        terminal = getattr(self, 'terminal_edge', 0.0) if late and not swp and not self.safe and self.clear_ok is True else 0.0
-        if terminal:
-            penalty *= 0.5
         if swp:
             pc = self.P['sw_late_pc'] if late else self.P['sw_pc']
         hv = None
@@ -440,7 +436,7 @@ class Trader:
                         buy = max(0, min(LIMIT-p1, w-bd, bcap_e))
                         end = p1+buy
                         if hv is None:
-                            score += sell_gain + buy*(fv-br) - penalty*(end-pc)*(end-pc)/2 + terminal*end
+                            score += sell_gain + buy*(fv-br) - penalty*(end-pc)*(end-pc)/2
                         else:
                             score += sell_gain + buy*(fv-br) + hv[int(end) + LIMIT]
                 val = value + score/25
@@ -594,6 +590,11 @@ class Trader:
                     tgt_b = 0
                 else:
                     tgt_b = P['jtgt']
+                # CG-R4-13: after a confirmed alert-associated jump, stop
+                # paying for pre-jump long insurance for the remainder of this life.
+                # Keep the existing active BTC surge handling and passive quotes.
+                if getattr(self, 'alert_block', False) and self.cur_n <= P['jzone']:
+                    tgt_b = P['btc_tgt']
                 sk = P['skew_b'] * (p - tgt_b)
                 bid = min(bl[0][0] + 1, int(floor(S - P['btc_edge'] - sk)))
                 ask = max(al[0][0] - 1, int(ceil(S + P['btc_edge'] - sk)))
@@ -701,10 +702,5 @@ class Trader:
                     if la2 and lb2:
                         out.extend(self.joint_orders(prod, la2, lb2, p + bought - sold, fv))
                     continue
-            # Only near settlement, and only when model and market strongly disagree.
-            self.terminal_edge = 0.0
-            if n <= 3 and abs(fv_model-fv) >= 15 and not self.son.get(prod) and not self.alert:
-                self.terminal_edge = max(-25.0, min(25.0, (fv_model-fv)*0.5)) * (4-n)/3.0
             out.extend(self.joint_orders(prod, la, lb, p, fv, late=(n <= P['late_n'])))
-            self.terminal_edge = 0.0
         return out
