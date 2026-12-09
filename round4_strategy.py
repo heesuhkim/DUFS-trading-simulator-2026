@@ -36,9 +36,6 @@ class Trader:
         self.liq_mus = (44,50,56,62,68,74,80,86,92,98)
         self.liq_log = [-((m-68)**2)/200.0 for m in self.liq_mus]
         self.liq_obs = 0
-        self.imb_grid = (-24,-16,-8,0,8,16,24)
-        self.imb_log = [-d*d/128.0 for d in self.imb_grid]
-        self.imb_shift = 0
         self.liq_shift = 0
         self.swap = None if self.P['otest'] else False
         self.res_hist = []
@@ -245,20 +242,6 @@ class Trader:
                     z = (p1+buy-observed)/5.0
                     likelihood += exp(-0.5*z*z)
             self.liq_log[j] += log(0.025+0.975*likelihood/25.0)
-        # Separate directional imbalance conditional on the common-volume estimate.
-        # Positive imbalance means more bot buys (our sells).
-        for j, d in enumerate(self.imb_grid):
-            likelihood = 0.0
-            for v in V:
-                sell = max(0, min(LIMIT+p0, v+self.liq_shift+d-ad, cap)) if ar else 0
-                p1 = p0-sell
-                for w in V:
-                    buy = max(0, min(LIMIT-p1, w+self.liq_shift-d-bd)) if br else 0
-                    z = (p1+buy-observed)/5.0
-                    likelihood += exp(-0.5*z*z)
-            self.imb_log[j] += log(0.025+0.975*likelihood/25.0)
-        itop = max(self.imb_log)
-        self.imb_log = [v-itop for v in self.imb_log]
         top = max(self.liq_log)
         self.liq_log = [v-top for v in self.liq_log]
         self.liq_obs += 1
@@ -266,9 +249,6 @@ class Trader:
             weights = [exp(v*0.35) for v in self.liq_log]
             mu = sum(m*w for m,w in zip(mus, weights))/sum(weights)
             self.liq_shift = int(2*floor((mu-68)/2+0.5)) if abs(mu-68)>=10 else 0
-            iw = [exp(v*0.35) for v in self.imb_log]
-            imbalance = sum(d*w for d,w in zip(self.imb_grid,iw))/sum(iw)
-            self.imb_shift = int(2*floor(imbalance/2+0.5)) if self.liq_obs>=200 and abs(imbalance)>=8 else 0
 
     def joint_orders(self, prod, la, lb, pos, fv, late=False):
         km = 2 if self.clear_ok is True else 0
@@ -278,16 +258,17 @@ class Trader:
             asks = asks + [a[:5] + (c,) for a in asks if a[2] for c in self.P['late_caps']]
         bids = self.joint_candidates(lb, -1, km, ptk)
         shift = self.liq_shift if self.clear_ok is True and self.swap is False and not self.safe else 0
-        imb = self.imb_shift if self.clear_ok is True and self.swap is False and not self.safe else 0
-        V = tuple(max(1,v+shift-imb) for v in (55, 62, 68, 74, 82))
-        VA = self.P['SV'] if self.son.get(prod) else tuple(max(1,v+shift+imb) for v in (55,62,68,74,82))
+        V = tuple(v+shift for v in (55, 62, 68, 74, 82))
+        VA = self.P['SV'] if self.son.get(prod) else V
         penalty = self.P['late_pen'] if late else self.P['pen']
         pc = self.P['late_pc'] if late else self.P['pen_c']
         swp = self.swap is True
         if swp:
             pc = self.P['sw_late_pc'] if late else self.P['sw_pc']
         hv = None
-        if self.P['hdp'] and not late and not swp:
+        # CG-R4-08: boundary continuation table was calibrated at ordinary volume.
+        # When learned liquidity differs materially, use the inventory penalty instead.
+        if self.P['hdp'] and not late and not swp and shift == 0:
             cls = 'otm' if lb[0][0] < 8 else ('itm' if la[0][0] > 92 else 'typ')
             if self.P['hdp'] == 2 and cls == 'typ':
                 hv = None
