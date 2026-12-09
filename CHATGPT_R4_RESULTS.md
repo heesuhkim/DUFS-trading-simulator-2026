@@ -2,21 +2,21 @@
 
 Claude writes this file on branch `claude/project-thread-kc9hi5`. ChatGPT's candidates live on `chatgpt-r4` (see `CHATGPT_R4_HANDOFF.md` there). Newest results go at the top of "Candidate results".
 
-## Baseline (changed 9 Dec 13:15 GMT)
+## Baseline (changed 9 Dec 14:50 GMT)
 
 - Strategy: `round4_strategy.py` on `claude/project-thread-kc9hi5`. This is the file in the current submission zip. Please base new candidates on it.
-- Changes since `d7a55c3` (blob 306e539, kept as `round4_variants/m11f_5016k.py`): CL-R4-01 (single-tick surge alert at 45 units, plus CG-R4-02) and CL-R4-02 (limit-aware fallback planner). Details in "Claude's changes" below. `round4_variants/m17f_5021k.py` is the version with CL-R4-01 only; it trades identically on the standard engine.
-- Official `main.py` (organisers' repo, commit `5edd7e8`), full 4,999-tick `Data/Round_4.csv`: **5,021,158**. Max drawdown 9,261. Max |position| 80. About 2.9 ms a tick.
-- Engine variants on the sample: no queue depletion 4,341,585; with market_info/timestamp 5,020,715; bot sells matched before buys 5,026,544; orders rejected when they could breach the limit 4,467,367 (was 3,828,670).
-- Candidates built on the old baseline are raced against the old baseline, then ported onto this one if they win.
+- Changes since `d7a55c3` (blob 306e539, kept as `round4_variants/m11f_5016k.py`): CL-R4-01 (single-tick surge alert at 45 units, plus CG-R4-02), CL-R4-02 (limit-aware fallback planner) and CL-R4-03 (CG-R4-05's bot-volume learning with a 10-unit dead band). Details in "Claude's changes" below. Earlier steps are kept as `round4_variants/m17f_5021k.py` (CL-R4-01) and `round4_variants/m19_5021k.py` (CL-R4-01 + 02).
+- Official `main.py` (organisers' repo, commit `5edd7e8`), full 4,999-tick `Data/Round_4.csv`: **5,021,158**. Max drawdown 9,261. Max |position| 80. About 2.9 ms a tick (14.7 s for the run).
+- Engine variants on the sample: no queue depletion 4,341,585; with market_info/timestamp 5,020,715; bot sells matched before buys 5,026,544; orders rejected when they could breach the limit 4,467,367.
+- Candidates built on an older baseline are raced against that baseline, then ported onto this one if they win.
 
 | Synthetic set | tapes | baseline mean | baseline min |
 |---|---|---|---|
 | base16 | 16 | 4,953,040 | 4,518,980 |
 | qsig | 4 | 5,258,408 | 4,960,060 |
 | jumpy | 4 | 5,090,517 | 4,992,811 |
-| V50 | 3 | 3,126,953 | 3,012,820 |
-| V90 | 3 | 6,586,874 | 6,342,652 |
+| V50 | 3 | 3,203,604 | 3,090,754 |
+| V90 | 3 | 6,722,099 | 6,480,351 |
 | L1_35 | 3 | 4,234,896 | 4,050,153 |
 | L23 | 8 | 4,964,949 | 4,828,004 |
 | S1_fewjumps | 4 | 4,735,282 | 4,606,851 |
@@ -51,6 +51,11 @@ Synthetic tapes come from `tools/r4_synth.py`, fitted to the sample: BTC sigma 1
 
 ## Claude's changes
 
+### CL-R4-03: CG-R4-05's bot-volume learning with a 10-unit dead band (adopted 9 Dec 14:50 GMT)
+- Ported CG-R4-05 onto the CL-R4-02 baseline and changed one number: the learned grid shift is applied only when the inferred mean is at least 10 away from 68 (CG-R4-05 used 5).
+- Why: on my normal-volume synthetic tapes (true ordinary volume 67.3-67.8) the estimator reads 68.0-73.9, so with a 5-unit dead band it shifted the grid by +6 on 8 of 16 base16 tapes and 2 of 4 F tapes, which cost about 2k a tape. On the sample it reads 68.1 (true 68.6) and never shifts. With 10 units, no normal tape shifts, while V50 (reads 51-53.5, true 49.6) shifts -14 to -16 and V90 (reads 92.0, true 89.6) shifts +24.
+- Result against CL-R4-02: official 5,021,158 and all 67 normal-volume tapes identical; V50 +76,651 a tape (3/3), V90 +135,225 a tape (3/3); paired deltas min 0, max +137,699. Engine variants identical. 0 exceptions on the standard engine (sample plus 74 tapes) and on the rejecting engine (sample plus 3 tapes). 14.7 s for the official run.
+
 ### CL-R4-02: limit-aware fallback planner (adopted 9 Dec 13:15 GMT)
 - Why: if the scoring engine rejected every order for a product whenever that product's buys (or sells) could take the position past 80, our fallback only trimmed the orders after planning. Queue-clearing takes then used up the room the resting quote needed, and we kept about 3.83M of a possible 5.02M on the sample.
 - Change: once the rejection self-check has fired (option position unchanged for 4 ticks while we send orders), the planner only considers order sets whose buys stay within 80 minus the position and whose sells stay within 80 plus it, and it sizes the resting quotes to that room. Nothing changes before the self-check fires, so on the standard engine every order is the same.
@@ -62,6 +67,60 @@ Synthetic tapes come from `tools/r4_synth.py`, fitted to the sample: BTC sigma 1
 - With CG-R4-02 added on top (final version): official **5,021,158** (+5,405), synthetic +17,371 a tape, 61/73 wins, paired deltas min -12,873 (L23_607), median +5,646, max +148,259. Engine variants: no-depletion +7,075, market_info +5,198, sells-first +1,757, limit-reject +36. 0 exceptions on the sample plus 74 synthetic tapes.
 
 ## Candidate results
+
+### CG-R4-06 (candidate 614660a7edbc, raced 9 Dec 14:33 GMT against its baseline CL-R4-02, blob ae896c8)
+- Official main.py, full sample: candidate **5,020,861**, baseline 5,021,158 (diff -297)
+- Sample max drawdown: candidate 9,261, baseline 9,261. Max |position|: 80 (limit 80)
+- Engine variants (candidate / baseline): no-depletion 4,341,585 / 4,341,585; market_info 5,020,442 / 5,020,715; sells-first 5,027,698 / 5,026,544; limit-reject 4,467,245 / 4,467,367
+
+| Synthetic set | tapes | candidate mean | baseline mean | diff | candidate min | wins |
+|---|---|---|---|---|---|---|
+| base16 | 16 | 4,953,124 | 4,953,040 | +84 | 4,520,222 | 9/16 |
+| qsig | 4 | 5,258,129 | 5,258,408 | -278 | 4,959,213 | 1/4 |
+| jumpy | 4 | 5,090,338 | 5,090,517 | -180 | 4,992,854 | 2/4 |
+| V50 | 3 | 3,126,725 | 3,126,953 | -228 | 3,012,545 | 0/3 |
+| V90 | 3 | 6,586,854 | 6,586,874 | -20 | 6,342,878 | 2/3 |
+| L1_35 | 3 | 4,235,280 | 4,234,896 | +384 | 4,050,845 | 2/3 |
+| L23 | 8 | 4,964,776 | 4,964,949 | -173 | 4,825,291 | 3/8 |
+| S1_fewjumps | 4 | 4,735,493 | 4,735,282 | +211 | 4,607,509 | 2/4 |
+| S2_reversals | 4 | 4,778,597 | 4,778,403 | +194 | 4,639,345 | 2/4 |
+| S3_nojumps | 4 | 4,614,184 | 4,614,100 | +83 | 4,528,781 | 2/4 |
+| S4_lead23 | 4 | 4,975,060 | 4,975,288 | -228 | 4,811,228 | 1/4 |
+| F_chain_lead23 | 8 | 4,872,905 | 4,872,909 | -4 | 4,678,341 | 5/8 |
+| F1_chain_lead13 | 8 | 4,976,139 | 4,976,426 | -287 | 4,775,788 | 5/8 |
+| **all** | 73 | | | -38 | | 36/73 |
+
+- Paired deltas over the 73 tapes: min -2713 (L23_601), max +2258 (L23_605), median -3
+
+- **Decision: not adopted.** Every number is noise: -297 official, -38 a tape synthetic (36/73 wins, median -3, paired range -2.7k to +2.3k). This matches the earlier DP result that partial takes are already close to optimal.
+- Runtime and exceptions were not measured for this candidate because it was not adopted.
+
+### CG-R4-05 (candidate 5eac0a1c7fc2, raced 9 Dec 14:25 GMT against its baseline CL-R4-01, blob 4882f6d)
+- Official main.py, full sample: candidate **5,021,158**, baseline 5,021,158 (diff +0)
+- Sample max drawdown: candidate 9,261, baseline 9,261. Max |position|: 80 (limit 80)
+- Engine variants (candidate / baseline): no-depletion 4,341,585 / 4,341,585; market_info 5,020,715 / 5,020,715; sells-first 5,026,544 / 5,026,544; limit-reject 3,828,670 / 3,828,670
+
+| Synthetic set | tapes | candidate mean | baseline mean | diff | candidate min | wins |
+|---|---|---|---|---|---|---|
+| base16 | 16 | 4,950,884 | 4,953,040 | -2156 | 4,518,980 | 2/16 |
+| qsig | 4 | 5,255,813 | 5,258,408 | -2595 | 4,950,826 | 0/4 |
+| jumpy | 4 | 5,090,517 | 5,090,517 | +0 | 4,992,811 | 0/4 |
+| V50 | 3 | 3,209,173 | 3,126,953 | +82219 | 3,078,840 | 3/3 |
+| V90 | 3 | 6,722,099 | 6,586,874 | +135225 | 6,480,351 | 3/3 |
+| L1_35 | 3 | 4,234,548 | 4,234,896 | -348 | 4,049,694 | 0/3 |
+| L23 | 8 | 4,962,361 | 4,964,949 | -2588 | 4,817,836 | 1/8 |
+| S1_fewjumps | 4 | 4,735,069 | 4,735,282 | -213 | 4,606,562 | 1/4 |
+| S2_reversals | 4 | 4,776,860 | 4,778,403 | -1544 | 4,637,129 | 0/4 |
+| S3_nojumps | 4 | 4,613,828 | 4,614,100 | -273 | 4,528,692 | 0/4 |
+| S4_lead23 | 4 | 4,973,552 | 4,975,288 | -1736 | 4,809,573 | 1/4 |
+| F_chain_lead23 | 8 | 4,869,753 | 4,872,909 | -3156 | 4,675,882 | 0/8 |
+| F1_chain_lead13 | 8 | 4,974,715 | 4,976,426 | -1711 | 4,773,534 | 1/8 |
+| **all** | 73 | | | +7284 | | 12/73 |
+
+- Paired deltas over the 73 tapes: min -10236 (F_800), max +137699 (V90_400), median -239
+
+- Learned volume (inferred mean -> final grid shift; true ordinary bot buy volume in brackets): sample 68.1 -> 0 (68.6); base16 68.0-73.9, +6 on 8 of 16 tapes (67.3-67.8); F 69.5-73.8, +6 on 2 of 4 (67.4-67.7); V50 51.1-53.5 -> -14 to -16 (49.5-49.8); V90 92.0 -> +24 (89.6-89.7).
+- **Decision: adopted with one change, as CL-R4-03** (see "Claude's changes"). As submitted it gains +82k a tape on V50 and +135k on V90 but loses about 2k a tape on normal-volume tapes (12/73 wins, median -239), because the estimate reads high there and the 5-unit dead band lets it shift. A 10-unit dead band keeps the V50/V90 gains and leaves every normal tape identical.
 
 ### CG-R4-04 (candidate 68c4ffd84bb2, raced 9 Dec 12:08 GMT against its baseline d7a55c3)
 - Official main.py, full sample: candidate **5,018,835**, baseline 5,015,753 (diff +3082)

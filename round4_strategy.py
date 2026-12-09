@@ -1,5 +1,5 @@
 from datamodel import Order
-from math import erf, sqrt, floor, ceil
+from math import erf, sqrt, floor, ceil, exp, log
 
 LIMIT = 80
 LIFE = 499
@@ -33,6 +33,10 @@ class Trader:
         self.ct_side = 1
         self.cur_n = LIFE
         self.last_plan = None
+        self.liq_mus = (44,50,56,62,68,74,80,86,92,98)
+        self.liq_log = [-((m-68)**2)/200.0 for m in self.liq_mus]
+        self.liq_obs = 0
+        self.liq_shift = 0
         self.swap = None if self.P['otest'] else False
         self.res_hist = []
         self.safe = False
@@ -218,6 +222,34 @@ class Trader:
                         result.append((Q + x, (A + price*x)*sign, r*sign, depth, tkx))
         return result
 
+    def learn_liquidity(self, lp, observed):
+        """Infer persistent ordinary volume from censored net-position outcomes."""
+        if self.clear_ok is not True or self.swap is not False or self.safe:
+            return
+        if lp is None or lp.get('late'):
+            return
+        mus = self.liq_mus
+        V = (55, 62, 68, 74, 82)
+        p0, ar, ad, cap, br, bd = (lp[k] for k in ('p0','ar','ad','acap','br','bd'))
+        for j, m in enumerate(mus):
+            delta = m - 68
+            likelihood = 0.0
+            for v in V:
+                sell = max(0, min(LIMIT+p0, v+delta-ad, cap)) if ar else 0
+                p1 = p0 - sell
+                for w in V:
+                    buy = max(0, min(LIMIT-p1, w+delta-bd)) if br else 0
+                    z = (p1+buy-observed)/5.0
+                    likelihood += exp(-0.5*z*z)
+            self.liq_log[j] += log(0.025+0.975*likelihood/25.0)
+        top = max(self.liq_log)
+        self.liq_log = [v-top for v in self.liq_log]
+        self.liq_obs += 1
+        if self.liq_obs >= 40 and self.liq_obs % 20 == 0:
+            weights = [exp(v*0.35) for v in self.liq_log]
+            mu = sum(m*w for m,w in zip(mus, weights))/sum(weights)
+            self.liq_shift = int(2*floor((mu-68)/2+0.5)) if abs(mu-68)>=10 else 0
+
     def joint_orders(self, prod, la, lb, pos, fv, late=False):
         km = 2 if self.clear_ok is True else 0
         ptk = self.P['ptk'] if km else ()
@@ -225,7 +257,8 @@ class Trader:
         if late:
             asks = asks + [a[:5] + (c,) for a in asks if a[2] for c in self.P['late_caps']]
         bids = self.joint_candidates(lb, -1, km, ptk)
-        V = (55, 62, 68, 74, 82)
+        shift = self.liq_shift if self.clear_ok is True and self.swap is False and not self.safe else 0
+        V = tuple(v+shift for v in (55, 62, 68, 74, 82))
         VA = self.P['SV'] if self.son.get(prod) else V
         penalty = self.P['late_pen'] if late else self.P['pen']
         pc = self.P['late_pc'] if late else self.P['pen_c']
@@ -497,6 +530,8 @@ class Trader:
                 self.ctest_update(prod, p)
             lp = self.last_plan
             self.last_plan = None
+            if lp is not None and lp['prod'] == prod:
+                self.learn_liquidity(lp, p)
             if self.swap is None and lp is not None and lp['prod'] == prod and not lp.get('late'):
                 self.res_hist.append(p - lp['exp_end'])
                 if len(self.res_hist) >= P['ot_n']:
