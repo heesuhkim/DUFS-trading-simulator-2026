@@ -19,7 +19,7 @@ def one(a):
         M.process_tick(State(ob,pf.quantity,products,lim),bo,tr,pf)
         ls.append(getattr(tr,'liq_shift',0)); im.append(getattr(tr,'imb_shift',0))
     ls=np.array(ls); im=np.array(im)
-    return algo.split('/')[-1], d.split('/')[-1][:-4], float(pf.pnl), int(ls[-1]), int((ls!=0).sum()), int(im[-1]), int((im!=0).sum()), sorted(set(im.tolist()))
+    return algo.split('/')[-1], d.split('/')[-1][:-4], float(pf.pnl), int(ls[-1]), int((ls!=0).sum()), int(im[-1]), int((im!=0).sum()), sorted(set(im.tolist()))+[getattr(tr,'jl_est',None)]
 if __name__=='__main__':
     i=sys.argv.index('--'); algos=sys.argv[1:i]; tapes=sys.argv[i+1:]
     jobs=[(a,t) for t in tapes for a in algos]
