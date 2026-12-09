@@ -274,38 +274,6 @@ class Trader:
             imbalance = sum(d*w for d,w in zip(self.imb_grid,iw))/sum(iw)
             self.imb_shift = int(2*floor(imbalance/2+0.5)) if self.liq_obs>=200 and abs(imbalance)>=8 else 0
 
-    def surge_flag(self, lp, observed):
-        # Keep the validated nominal-volume rule. Under shifted liquidity,
-        # require an observation outside the normal-fill support and compare
-        # normal versus informed likelihoods using the previous plan only.
-        fallback = observed - lp['exp_end'] < -self.P['sthr']
-        if self.clear_ok is not True or self.swap is not False or self.safe:
-            return fallback
-        shift, imb = self.liq_shift, self.imb_shift
-        if not (shift or imb):
-            return fallback
-        if self.son.get(lp['prod']):
-            return fallback
-        p0, ar, ad, acap, br, bd = (lp[k] for k in ('p0','ar','ad','acap','br','bd'))
-        if not ar:
-            return fallback
-        bcap = lp.get('bcap', 2*LIMIT)
-        normal = tuple(max(1,v+shift+imb) for v in (55,62,68,74,82))
-        other = tuple(max(1,v+shift-imb) for v in (55,62,68,74,82))
-        def likelihood(grid):
-            total = 0.0
-            low = LIMIT
-            for v in grid:
-                p1 = p0-max(0,min(LIMIT+p0,v-ad,acap))
-                for w in other:
-                    end = p1+(max(0,min(LIMIT-p1,w-bd,bcap)) if br else 0)
-                    low = min(low,end)
-                    total += exp(-0.5*((end-observed)/6.0)**2)
-            return total/25.0, low
-        ln, low = likelihood(normal)
-        ls, _ = likelihood(self.P['SV'])
-        return observed < low-8 and ls > 0.03 and ls > 20*max(ln,1e-12)
-
     def otest_update(self, lp, observed):
         """Decide the engine's bot fill order (buys first or sells first) from our own fills.
         A one-sided bot volume imbalance shifts every outcome, while the fill order only matters
@@ -526,7 +494,7 @@ class Trader:
                 if mi0 is not None and mi0[1] is not None:
                     n0 = mi0[1]
                 if lb0 and la0 and la0[0][0] > lb0[0][0] and n0 > 1:
-                    flag0 = int(self.surge_flag(lp0, int(pos.get(op0, 0))))
+                    flag0 = int(int(pos.get(op0, 0)) - lp0['exp_end'] < -P['sthr'])
                     flags0 = self.sflags.get(op0, []) + [flag0]
                     if sum(flags0[-P['sm']:]) >= P['sk']:
                         self.alert = True
@@ -627,6 +595,21 @@ class Trader:
             mm = (lb[0][0] + la[0][0]) / 2.0
             prev_model = 100.0 * ncdf((Sp - info['K']) / (P['sig'] * sqrt(n + 1)))
             fv = mm + self.P['dmul'] * (fv_model - prev_model)
+            # CG-R4-10: correct stale-book delta using a causal estimate of
+            # quote sensitivity, but only when persistent mismatch is large.
+            # Compare consecutive book mids to the PREVIOUS model change.
+            prev_obs = getattr(self, 'delta_obs', None)
+            if prev_obs is not None and prev_obs[0] == prod and n > P['late_n']:
+                _, old_mm, old_delta = prev_obs
+                if 8 < old_mm < 92 and 8 < mm < 92 and abs(old_delta) < 15:
+                    xx = getattr(self, 'delta_xx', 0.0)*0.995 + old_delta*old_delta
+                    xy = getattr(self, 'delta_xy', 0.0)*0.995 + old_delta*(mm-old_mm)
+                    self.delta_xx, self.delta_xy = xx, xy
+            self.delta_obs = (prod, mm, fv_model-prev_model)
+            if n > P['late_n'] and getattr(self, 'delta_xx', 0.0) > 100:
+                beta = self.delta_xy/self.delta_xx
+                if abs(beta-1.0) > 0.4:
+                    fv = mm + self.P['dmul'] * max(0.5,min(1.5,beta)) * (fv_model-prev_model)
             if self.ct_pending is not None:
                 self.ctest_update(prod, p)
             lp = self.last_plan
@@ -637,7 +620,7 @@ class Trader:
                 self.otest_update(lp, p)
             if P['sdet'] and lp is not None and lp['prod'] == prod and lp.get('late'):
                 fl = self.sflags.setdefault(prod, [])
-                fl.append(int(self.surge_flag(lp, p)))
+                fl.append(1 if p - lp['exp_end'] < -P['sthr'] else 0)
                 if sum(fl[-P['sm']:]) >= P['sk']:
                     self.son[prod] = True
                 elif self.son.get(prod) and sum(fl[-3:]) == 0:
