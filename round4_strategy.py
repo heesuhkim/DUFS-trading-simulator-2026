@@ -218,7 +218,7 @@ class Trader:
                         result.append((Q + x, (A + price*x)*sign, r*sign, depth, tkx))
         return result
 
-    def joint_orders(self, prod, la, lb, pos, fv, late=False):
+    def joint_orders(self, prod, la, lb, pos, fv, late=False, late_pc=None):
         km = 2 if self.clear_ok is True else 0
         ptk = self.P['ptk'] if km else ()
         asks = [a + (2*LIMIT,) for a in self.joint_candidates(la, 1, km, ptk)]
@@ -229,6 +229,8 @@ class Trader:
         VA = self.P['SV'] if self.son.get(prod) else V
         penalty = self.P['late_pen'] if late else self.P['pen']
         pc = self.P['late_pc'] if late else self.P['pen_c']
+        if late and late_pc is not None:
+            pc = late_pc
         swp = self.swap is True
         if swp:
             pc = self.P['sw_late_pc'] if late else self.P['sw_pc']
@@ -474,27 +476,7 @@ class Trader:
                     self.swap = m < P['ot_thr']
             if P['sdet'] and lp is not None and lp['prod'] == prod and lp.get('late'):
                 fl = self.sflags.setdefault(prod, [])
-                # CG-R4-03: infer surge from the previous order plan's censored fill distribution.
-                # Compare normal and informed buy volumes, not a fixed net-position residual.
-                normal = (55, 62, 68, 74, 82)
-                surge = P['SV']
-                def likelihood(vols):
-                    total = 0.0
-                    for v in vols:
-                        for w in normal:
-                            p0 = lp['p0']
-                            if self.swap is True:
-                                buy = max(0, min(LIMIT-p0, w-lp['bd'])) if lp['br'] else 0
-                                sell = max(0, min(LIMIT+p0+buy, v-lp['ad'], lp['acap'])) if lp['ar'] else 0
-                            else:
-                                sell = max(0, min(LIMIT+p0, v-lp['ad'], lp['acap'])) if lp['ar'] else 0
-                                buy = max(0, min(LIMIT-p0+sell, w-lp['bd'])) if lp['br'] else 0
-                            err = abs(p - (p0+buy-sell))
-                            total += 1.0 / (1.0 + (err/5.0)**2)**2
-                    return total / (len(vols)*len(normal))
-                l0, l1 = likelihood(normal), likelihood(surge)
-                # Saturated or uninformative orders yield similar likelihoods.
-                fl.append(1 if l1 > 4.0*l0 and l1 > 0.015 else 0)
+                fl.append(1 if p - lp['exp_end'] < -P['sthr'] else 0)
                 if sum(fl[-P['sm']:]) >= P['sk']:
                     self.son[prod] = True
                 elif self.son.get(prod) and sum(fl[-3:]) == 0:
@@ -538,5 +520,12 @@ class Trader:
                     if la2 and lb2:
                         out.extend(self.joint_orders(prod, la2, lb2, p + bought - sold, fv))
                     continue
-            out.extend(self.joint_orders(prod, la, lb, p, fv, late=(n <= P['late_n'])))
+            # Experimental late continuation target: upward-jump exposure matters
+            # only when a jump can change the binary payoff. All inputs observable.
+            late_pc = None
+            if n <= P['late_n']:
+                jump_fv = 100.0 * ncdf((S + P['jsize'] - info['K']) / (P['sig'] * sqrt(n)))
+                jump_delta = max(0.0, jump_fv - fv_model)
+                late_pc = P['pen_c'] + (P['late_pc'] - P['pen_c']) * min(1.0, jump_delta / 40.0)
+            out.extend(self.joint_orders(prod, la, lb, p, fv, late=(n <= P['late_n']), late_pc=late_pc))
         return out
