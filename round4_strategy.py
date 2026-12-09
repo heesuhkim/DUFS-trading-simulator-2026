@@ -9,10 +9,9 @@ def ncdf(x):
 
 class Trader:
     P = dict(sig=13.0, e_opt=0.0, take=3.0, skew_o=0.07, skew_b=0.05, btc_edge=1,
-             V=68, dmax=30, btc_q=20, mode='opt', e_opt0=0, det=25, det_thr=26, hold=3, jump=80, cool=12, pj=0.0, jwin=40, jsize=450, sweep=12, surge=1, skew_o3=0.0, band=0, wm=1.0, take_model=0, qplan=1, kmax=2, tgt=20, joint=1, lam=0.05, band2=0.0, ctest=1, ct_max=8, ct_thr=30, btc_tgt=-40, full_min=45, jzone=45)
+             V=68, dmax=30, btc_q=20, mode='opt', e_opt0=0, det=25, det_thr=26, hold=3, jump=80, cool=12, pj=0.0, jwin=40, jsize=450, sweep=12, surge=1, skew_o3=0.0, band=0, wm=1.0, take_model=0, qplan=1, kmax=1, pen=0.04, pen_c=30.0, dmul=1.2, ctest=1, ct_max=8, ct_thr=30, btc_tgt=-80, full_min=45, jzone=45, vtake=0)
 
     VQ = (55, 60, 62, 65, 67, 69, 71, 74, 77, 82)
-    VQ5 = (57, 63, 68, 72, 79)
 
     def __init__(self):
         self.tick = 0
@@ -25,11 +24,11 @@ class Trader:
         self.full = False
         self.cool_until = 0
         self.clear_ok = None if self.P['ctest'] else True
-        self.kmax_eff = self.P['kmax']
         self.ct_pending = None
         self.ct_yes = 0
         self.ct_no = 0
         self.ct_side = 1
+        self.cur_n = LIFE
 
     @staticmethod
     def levels(book, side):
@@ -120,65 +119,78 @@ class Trader:
             return [], None, 0.0
         return best
 
-    def side_cands(self, lv, Pbot, fv, cap_take):
-        """Ask-view candidates: (takes, took, cost, r, ahead, edge). lv ascending."""
-        P = self.P
-        out = [([], 0, 0.0, None, 0, 0.0)]
-        n = len(lv)
-        cost = 0.0; took = 0; takes = []
-        for k in range(0, n + 1):
-            if k > 0:
-                px, q = lv[k - 1]
-                if px >= Pbot or k > self.kmax_eff or took + q > cap_take:
+    @staticmethod
+    def joint_candidates(levels, sign, kmax=2):
+        # In transformed coordinates, both sides are ascending.
+        z = [(int(p)*sign, int(q)) for p, q in levels]
+        if not z:
+            return []
+        last = z[-1][0]
+        Q, A = 0, 0
+        result = []
+        for k in range(min(kmax, len(z)) + 1):
+            if k:
+                price, qty = z[k-1]
+                if price >= last or Q + qty > 160:
                     break
-                cost += q * (px - fv); took += q; takes = takes + [(px, q)]
-            lo = lv[k - 1][0] if k > 0 else None
-            cands = set(lv[j][0] - 1 for j in range(k, n))
-            if lo is not None:
-                cands.add(lo)
-            cands.add(Pbot - 1)
-            for r in cands:
-                if r > Pbot - 1 or (lo is not None and r < lo):
+                Q += qty
+                A += price * qty
+            candidates = list(dict.fromkeys([p-1 for p, _ in z[k:]] + [last-1] + ([z[k-1][0]] if k else [])))
+            for r in candidates:
+                if r >= last or (k and r < z[k-1][0]) or not 1 <= r*sign <= 99:
                     continue
-                edge = r - fv
-                if edge < P['e_opt']:
-                    continue
-                ahead = sum(lv[j][1] for j in range(k, n) if lv[j][0] <= r)
-                out.append((list(takes), took, cost, r, ahead, edge))
-        return out
+                depth = sum(q for price, q in z[k:] if price <= r)
+                result.append((Q, A*sign, r*sign, depth, k))
+            result.append((Q, A*sign, 0, 999, k))
+        return result
 
-    def joint(self, ra, Pa, rb_neg, Pb_neg, fv, pos1):
-        P = self.P
-        VQ = self.VQ5
-        A = self.side_cands(ra, Pa, fv, LIMIT - pos1)
-        best = None; bestv = -1e18
-        lam = P['lam']; tgt = P['tgt']; band = P['band2']
-        for (ta, ba, ca, rA, aA, eA) in A:
-            B = self.side_cands(rb_neg, Pb_neg, -fv, LIMIT + pos1 + ba)
-            for (tb, sb, cb, rB, aB, eB) in B:
-                pt = pos1 + ba - sb
-                acc = 0.0
-                for vb in VQ:
-                    sold = 0
-                    if rA is not None:
-                        sold = vb - aA
-                        if sold < 0: sold = 0
-                        if sold > LIMIT + pt: sold = LIMIT + pt
-                    pm = pt - sold
-                    for vs in VQ:
-                        bought = 0
-                        if rB is not None:
-                            bought = vs - aB
-                            if bought < 0: bought = 0
-                            if bought > LIMIT - pm: bought = LIMIT - pm
-                        pe = pm + bought
-                        d = abs(pe - tgt) - band
-                        pen = lam * d * d if d > 0 else 0.0
-                        acc += sold * eA + bought * eB - pen
-                v = acc / (len(VQ) * len(VQ)) - ca - cb
-                if v > bestv:
-                    bestv = v; best = (ta, rA, tb, rB)
-        return best
+    def joint_orders(self, prod, la, lb, pos, fv):
+        km = 2 if self.clear_ok is True else 0
+        asks = self.joint_candidates(la, 1, km)
+        bids = self.joint_candidates(lb, -1, km)
+        V = (55, 62, 68, 74, 82)
+        penalty = self.P['pen']
+        pc = self.P['pen_c']
+        best = -float('inf')
+        pair = None
+        for a in asks:
+            aq, ac, ar, ad, ak = a
+            if ar and ar <= lb[0][0]:
+                continue
+            for b in bids:
+                bq, bc, br, bd, bk = b
+                p0 = pos + aq - bq
+                if not -LIMIT <= p0 <= LIMIT:
+                    continue
+                if pos + aq > LIMIT and pos - bq < -LIMIT:
+                    continue
+                if (ar and br and ar <= br) or (br and br >= la[0][0]):
+                    continue
+                value = (aq-bq)*fv-ac+bc
+                score = 0.0
+                for v in V:
+                    sell = max(0, min(LIMIT+p0, v-ad))
+                    sell_gain = sell*(ar-fv)
+                    p1 = p0-sell
+                    for w in V:
+                        buy = max(0, min(LIMIT-p1, w-bd))
+                        end = p1+buy
+                        score += sell_gain + buy*(fv-br) - penalty*(end-pc)*(end-pc)/2
+                val = value + score/25
+                if val > best:
+                    best, pair = val, (a,b)
+        if pair is None:
+            return []
+        a,b = pair
+        # Enforce intermediate as well as final position capacity by ordering the sweeps.
+        buy_orders = [Order(prod, int(px), int(q)) for px,q in la[:a[4]]]
+        sell_orders = [Order(prod, int(px), -int(q)) for px,q in lb[:b[4]]]
+        orders = buy_orders + sell_orders if pos+a[0] <= LIMIT else sell_orders + buy_orders
+        if a[2]:
+            orders.append(Order(prod, int(a[2]), -2*LIMIT))
+        if b[2]:
+            orders.append(Order(prod, int(b[2]), 2*LIMIT))
+        return orders
 
     def minfo(self, state, prod):
         """(strike, ticks_left or None) from state.market_info when the engine provides it."""
@@ -258,7 +270,7 @@ class Trader:
                 if p > -LIMIT:
                     out.append(Order("BTC_SPOT", int(S - P['sweep']), -(LIMIT + p)))
             else:
-                tgt_b = P['btc_tgt'] if getattr(self, 'cur_n', 0) > P['jzone'] else 0
+                tgt_b = P['btc_tgt'] if self.cur_n > P['jzone'] else 0
                 sk = P['skew_b'] * (p - tgt_b)
                 bid = min(bl[0][0] + 1, int(floor(S - P['btc_edge'] - sk)))
                 ask = max(al[0][0] - 1, int(ceil(S + P['btc_edge'] - sk)))
@@ -302,36 +314,20 @@ class Trader:
             if P['pj'] > 0 and n <= P['jwin']:
                 fj = 100.0 * ncdf((S + P['jsize'] - info['K']) / (P['sig'] * sqrt(n)))
                 fv = fv + P['pj'] * (fj - fv)
-            p = pos.get(prod, 0)
-            fva = fv - P['skew_o'] * (p - P['tgt'])
-            # remaining book after value takes
-            ra = [[px, q] for px, q in la]
-            rb = [[px, q] for px, q in lb]
-            Pa = la[-1][0]
-            Pb = lb[-1][0]
-            bought = 0; sold = 0
-            for lvl in ra:
-                if lvl[0] <= fva - P['take'] and LIMIT - p - bought > 0:
-                    k = min(lvl[1], LIMIT - p - bought)
-                    out.append(Order(prod, int(lvl[0]), k)); bought += k; lvl[1] -= k
-            for lvl in rb:
-                if lvl[0] >= fva + P['take'] and LIMIT + p - bought + sold > 0:
-                    k = min(lvl[1], LIMIT + p - bought + sold)
-                    out.append(Order(prod, int(lvl[0]), -k)); sold += k; lvl[1] -= k
-            ra = [l for l in ra if l[1] > 0]
-            rb = [l for l in rb if l[1] > 0]
-            pos1 = p + bought - sold
+            p = int(pos.get(prod, 0))
+            # Jointly choose both aggressive queue-clearing quantities and resting quotes.
+            # The visible book and previous spot alone determine every action.
+            mm = (lb[0][0] + la[0][0]) / 2.0
+            prev_model = 100.0 * ncdf((Sp - info['K']) / (P['sig'] * sqrt(n + 1)))
+            fv = mm + self.P['dmul'] * (fv_model - prev_model)
             if self.ct_pending is not None:
                 self.ctest_update(prod, p)
             if self.clear_ok is None:
-                # one-sided test: take the first two levels on one side, rest just inside level 3,
-                # nothing on the other side. If our takes clear the queue the bot fills us for its
-                # whole size; if not, it fills the two market levels first and us only for the excess.
                 side = self.ct_side
-                lvls = ra if side > 0 else rb
+                lvls = la if side > 0 else lb
                 if len(lvls) >= 3:
                     q12 = lvls[0][1] + lvls[1][1]
-                    room = (LIMIT - pos1) if side > 0 else (LIMIT + pos1)
+                    room = (LIMIT - p) if side > 0 else (LIMIT + p)
                     if 40 <= q12 <= room:
                         r = lvls[2][0] - 1 if side > 0 else lvls[2][0] + 1
                         for px, q in lvls[:2]:
@@ -340,38 +336,25 @@ class Trader:
                             out.append(Order(prod, int(max(r, lvls[1][0])), -2 * LIMIT))
                         else:
                             out.append(Order(prod, int(min(r, lvls[1][0])), 2 * LIMIT))
-                        self.ct_pending = dict(prod=prod, side=side, p0=pos1, take=int(q12))
+                        self.ct_pending = dict(prod=prod, side=side, p0=p, take=int(q12))
                         self.ct_side = -side
                         continue
-            self.kmax_eff = P['kmax'] if self.clear_ok is True else 0
-            if P['joint']:
-                ta, rA, tb, rB = self.joint(ra, Pa, [[-x, q] for x, q in rb], -Pb, fv, pos1)
-                for px, k in ta:
-                    out.append(Order(prod, int(px), k))
-                for px, k in tb:
-                    out.append(Order(prod, int(-px), -k))
-                if rA is not None and 0 < rA <= 99:
-                    out.append(Order(prod, int(rA), -2 * LIMIT))
-                if rB is not None and 0 < -rB <= 99:
-                    out.append(Order(prod, int(-rB), 2 * LIMIT))
-            elif P['qplan']:
-                # ask side: bot buys V at up to Pa. plan = (takes from ra, rest price)
-                pa_t, pa_r, va = self.plan(ra, Pa, fva, LIMIT - pos1, LIMIT + pos1, +1)
-                for px, k in pa_t:
-                    out.append(Order(prod, int(px), k)); pos1 += k
-                pb_t, pb_r, vb = self.plan([[-x, q] for x, q in rb], -Pb, -fva, LIMIT + pos1, LIMIT - pos1, +1)
-                for px, k in pb_t:
-                    out.append(Order(prod, int(-px), -k)); pos1 -= k
-                if pa_r is not None and 0 < pa_r <= 99:
-                    out.append(Order(prod, int(pa_r), -2 * LIMIT))
-                if pb_r is not None and 0 < -pb_r <= 99:
-                    out.append(Order(prod, int(-pb_r), 2 * LIMIT))
-            else:
-                cap_b = LIMIT - pos1; cap_s = LIMIT + pos1
-                ask = self.choose(ra or la, fva, cap_s, +1, P['V'], P['dmax'], P['e_opt'])
-                bid = self.choose(rb or lb, fva, cap_b, -1, P['V'], P['dmax'], P['e_opt'])
-                if bid is not None and bid >= 1 and cap_b > 0:
-                    out.append(Order(prod, int(bid), cap_b))
-                if ask is not None and 0 < ask <= 99 and cap_s > 0:
-                    out.append(Order(prod, int(ask), -cap_s))
+            if P['vtake']:
+                ra = [[px, q] for px, q in la]; rb = [[px, q] for px, q in lb]
+                bought = 0; sold = 0
+                for lvl in ra:
+                    if lvl[0] <= fv - P['take'] and LIMIT - p - bought > 0:
+                        k = min(lvl[1], LIMIT - p - bought)
+                        out.append(Order(prod, int(lvl[0]), int(k))); bought += k; lvl[1] -= k
+                for lvl in rb:
+                    if lvl[0] >= fv + P['take'] and LIMIT + p - bought + sold > 0:
+                        k = min(lvl[1], LIMIT + p - bought + sold)
+                        out.append(Order(prod, int(lvl[0]), -int(k))); sold += k; lvl[1] -= k
+                if bought or sold:
+                    la2 = [(px, q) for px, q in ra if q > 0]
+                    lb2 = [(px, q) for px, q in rb if q > 0]
+                    if la2 and lb2:
+                        out.extend(self.joint_orders(prod, la2, lb2, p + bought - sold, fv))
+                    continue
+            out.extend(self.joint_orders(prod, la, lb, p, fv))
         return out
