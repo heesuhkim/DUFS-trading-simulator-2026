@@ -9,7 +9,7 @@ def ncdf(x):
 
 class Trader:
     P = dict(sig=13.0, e_opt=0.0, take=3.0, skew_o=0.07, skew_b=0.05, btc_edge=1,
-             V=68, dmax=30, btc_q=20, mode='opt', e_opt0=0, det=25, det_thr=26, hold=3, jump=80, cool=12, pj=0.0, jwin=40, jsize=450, sweep=12, surge=1, skew_o3=0.0, band=0, wm=1.0, take_model=0, qplan=1, kmax=2, tgt=20, joint=1, lam=0.05, band2=0.0, ctest=1, ct_max=8, ct_thr=30)
+             V=68, dmax=30, btc_q=20, mode='opt', e_opt0=0, det=25, det_thr=26, hold=3, jump=80, cool=12, pj=0.0, jwin=40, jsize=450, sweep=12, surge=1, skew_o3=0.0, band=0, wm=1.0, take_model=0, qplan=1, kmax=2, tgt=20, joint=1, lam=0.05, band2=0.0, ctest=1, ct_max=8, ct_thr=30, btc_tgt=-40, full_min=45, jzone=45)
 
     VQ = (55, 60, 62, 65, 67, 69, 71, 74, 77, 82)
     VQ5 = (57, 63, 68, 72, 79)
@@ -258,7 +258,8 @@ class Trader:
                 if p > -LIMIT:
                     out.append(Order("BTC_SPOT", int(S - P['sweep']), -(LIMIT + p)))
             else:
-                sk = P['skew_b'] * p
+                tgt_b = P['btc_tgt'] if getattr(self, 'cur_n', 0) > P['jzone'] else 0
+                sk = P['skew_b'] * (p - tgt_b)
                 bid = min(bl[0][0] + 1, int(floor(S - P['btc_edge'] - sk)))
                 ask = max(al[0][0] - 1, int(ceil(S + P['btc_edge'] - sk)))
                 qb = min(P['btc_q'], LIMIT - p); qa = min(P['btc_q'], LIMIT + p)
@@ -271,7 +272,7 @@ class Trader:
                     pb = bl[1][0] + 1 if bl[0][0] - bl[1][0] >= 2 else bl[1][0]
                     if da > 0: out.append(Order("BTC_SPOT", int(pa), -da))
                     if db > 0: out.append(Order("BTC_SPOT", int(pb), db))
-                    self.full = (qa == P['btc_q'] and qb == P['btc_q'] and da == D and db == D)
+                    self.full = (qa == P['btc_q'] and qb == P['btc_q'] and qa + da >= P['full_min'] and qb + db >= P['full_min'])
             self.bpos_prev = p
         for prod in state.products:
             if not prod.startswith("option"):
@@ -291,6 +292,7 @@ class Trader:
                     if mi[1] <= 0:
                         continue
                     n = max(1, mi[1])
+            self.cur_n = n
             fv = 100.0 * ncdf((S - info['K']) / (P['sig'] * sqrt(n)))
             fv_model = fv
             if P['wm'] > 0:
