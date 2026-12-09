@@ -11,7 +11,9 @@ SETS={'sample':['/home/user/foxhenderson/dufs-trading-simulator-2026/Data/Round_
       'S1':['/home/user/r4/syn/S1_%d.csv'%i for i in range(700,704)],
       'S2':['/home/user/r4/syn/S2_%d.csv'%i for i in range(704,708)],
       'S3':['/home/user/r4/syn/S3_%d.csv'%i for i in range(708,712)],
-      'S4':['/home/user/r4/syn/S4_%d.csv'%i for i in range(712,716)]}
+      'S4':['/home/user/r4/syn/S4_%d.csv'%i for i in range(712,716)],
+      'F':['/home/user/r4/syn/F_%d.csv'%i for i in range(800,808)],
+      'F1':['/home/user/r4/syn/F1_%d.csv'%i for i in range(808,816)]}
 if __name__=='__main__':
     sets=sys.argv[1].split(',')
     cfgs=[json.loads(x) for x in sys.argv[2:]]
