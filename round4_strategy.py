@@ -259,8 +259,7 @@ class Trader:
         for ia in range(m):
             r0, r1, r2, r3, r4 = fy[ia], fy[ia+1], fy[ia+2], fy[ia+3], fy[ia+4]
             for ib in range(m):
-                # CG-R4-11: discount stale evidence (half-life ~346 observations).
-                ll[k] = 0.998 * ll[k] + log(0.025 + 0.975*(r0[ib]+r1[ib]+r2[ib]+r3[ib]+r4[ib])/25.0)
+                ll[k] += log(0.025 + 0.975*(r0[ib]+r1[ib]+r2[ib]+r3[ib]+r4[ib])/25.0)
                 k += 1
         top = max(ll)
         self.jl_ll = [v-top for v in ll]
@@ -381,6 +380,10 @@ class Trader:
         penalty = self.P['late_pen'] if late else self.P['pen']
         pc = self.P['late_pc'] if late else self.P['pen_c']
         swp = self.swap is True
+        # CG-R4-12: taper inventory continuation into terminal settlement.
+        terminal = getattr(self, 'terminal_edge', 0.0) if late and not swp and not self.safe and self.clear_ok is True else 0.0
+        if terminal:
+            penalty *= 0.5
         if swp:
             pc = self.P['sw_late_pc'] if late else self.P['sw_pc']
         hv = None
@@ -437,7 +440,7 @@ class Trader:
                         buy = max(0, min(LIMIT-p1, w-bd, bcap_e))
                         end = p1+buy
                         if hv is None:
-                            score += sell_gain + buy*(fv-br) - penalty*(end-pc)*(end-pc)/2
+                            score += sell_gain + buy*(fv-br) - penalty*(end-pc)*(end-pc)/2 + terminal*end
                         else:
                             score += sell_gain + buy*(fv-br) + hv[int(end) + LIMIT]
                 val = value + score/25
@@ -698,5 +701,10 @@ class Trader:
                     if la2 and lb2:
                         out.extend(self.joint_orders(prod, la2, lb2, p + bought - sold, fv))
                     continue
+            # Only near settlement, and only when model and market strongly disagree.
+            self.terminal_edge = 0.0
+            if n <= 3 and abs(fv_model-fv) >= 15 and not self.son.get(prod) and not self.alert:
+                self.terminal_edge = max(-25.0, min(25.0, (fv_model-fv)*0.5)) * (4-n)/3.0
             out.extend(self.joint_orders(prod, la, lb, p, fv, late=(n <= P['late_n'])))
+            self.terminal_edge = 0.0
         return out
