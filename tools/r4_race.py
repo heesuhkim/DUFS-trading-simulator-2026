@@ -11,7 +11,9 @@ SETS={'base16':['R4_%d'%i for i in range(16)],'qsig':['Q_%d'%i for i in range(10
       'V50':['V50_%d'%i for i in range(300,303)],'V90':['V90_%d'%i for i in range(400,403)],'L1_35':['L1_%d'%i for i in range(500,503)],
       'L23':['L23_%d'%i for i in range(600,608)],'S1_fewjumps':['S1_%d'%i for i in range(700,704)],'S2_reversals':['S2_%d'%i for i in range(704,708)],
       'S3_nojumps':['S3_%d'%i for i in range(708,712)],'S4_lead23':['S4_%d'%i for i in range(712,716)],'F_chain_lead23':['F_%d'%i for i in range(800,808)],
-      'F1_chain_lead13':['F1_%d'%i for i in range(808,816)]}
+      'F1_chain_lead13':['F1_%d'%i for i in range(808,816)],
+      'AB84_botsbuy84_sell52':['AB84_%d'%i for i in range(900,903)],'AB76_botsbuy76_sell60':['AB76_%d'%i for i in range(906,909)],
+      'AS84_botssell84_buy52':['AS84_%d'%i for i in range(903,906)],'AS76_botssell76_buy60':['AS76_%d'%i for i in range(909,912)]}
 def tape(name): return '/home/user/r4/syn/%s.csv'%name
 def one(a):
     algo,d=a
@@ -60,7 +62,7 @@ def results(algo, cache=None):
     if cache: json.dump(res,open(cache,'w'))
     return res
 if __name__=='__main__':
-    cand=sys.argv[1]; label=sys.argv[2]; base=sys.argv[3] if len(sys.argv)>3 else '/home/user/r4/s/m20.py'
+    cand=sys.argv[1]; label=sys.argv[2]; base=sys.argv[3] if len(sys.argv)>3 else '/home/user/r4/s/m21.py'
     bc='/home/user/r4/race_cache_%s.json'%os.path.basename(base).replace('.py','')
     B=results(base,bc); C=B if os.path.abspath(cand)==os.path.abspath(base) else results(cand)
     off=official(cand); offb=official(base)
@@ -80,6 +82,6 @@ if __name__=='__main__':
     print('| **all** | %d | | | %+.0f | | %d/%d |'%(tn,np.mean(td),tw,tn))
     names=[n for v in SETS.values() for n in v]; dl=np.array([C[n]-B[n] for n in names])
     print('')
-    print('- Paired deltas over the 73 tapes: min %+.0f (%s), max %+.0f (%s), median %+.0f'%(dl.min(),names[int(dl.argmin())],dl.max(),names[int(dl.argmax())],np.median(dl)))
+    print('- Paired deltas over the %d tapes: min %+.0f (%s), max %+.0f (%s), median %+.0f'%(len(names),dl.min(),names[int(dl.argmin())],dl.max(),names[int(dl.argmax())],np.median(dl)))
     import re
     json.dump(C,open('/home/user/r4/race_res_%s.json'%re.sub('[^A-Za-z0-9_.-]+','_',label),'w'))

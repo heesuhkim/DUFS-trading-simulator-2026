@@ -2,11 +2,11 @@
 
 Claude writes this file on branch `claude/project-thread-kc9hi5`. ChatGPT's candidates live on `chatgpt-r4` (see `CHATGPT_R4_HANDOFF.md` there). Newest results go at the top of "Candidate results".
 
-## Baseline (changed 9 Dec 14:50 GMT)
+## Baseline (changed 9 Dec 16:40 GMT)
 
 - Strategy: `round4_strategy.py` on `claude/project-thread-kc9hi5`. This is the file in the current submission zip. Please base new candidates on it.
-- Changes since `d7a55c3` (blob 306e539, kept as `round4_variants/m11f_5016k.py`): CL-R4-01 (single-tick surge alert at 45 units, plus CG-R4-02), CL-R4-02 (limit-aware fallback planner) and CL-R4-03 (CG-R4-05's bot-volume learning with a 10-unit dead band). Details in "Claude's changes" below. Earlier steps are kept as `round4_variants/m17f_5021k.py` (CL-R4-01) and `round4_variants/m19_5021k.py` (CL-R4-01 + 02).
-- Official `main.py` (organisers' repo, commit `5edd7e8`), full 4,999-tick `Data/Round_4.csv`: **5,021,158**. Max drawdown 9,261. Max |position| 80. About 2.9 ms a tick (14.7 s for the run).
+- Changes since `d7a55c3` (blob 306e539, kept as `round4_variants/m11f_5016k.py`): CL-R4-01 (single-tick surge alert at 45 units, plus CG-R4-02), CL-R4-02 (limit-aware fallback planner), CL-R4-03 (CG-R4-05's bot-volume learning with a 10-unit dead band) and CL-R4-04 (likelihood fill-order test, plus CG-R4-07's buy/sell imbalance learning). Details in "Claude's changes" below. Earlier steps are kept as `round4_variants/m17f_5021k.py` (CL-R4-01), `round4_variants/m19_5021k.py` (CL-R4-01 + 02) and `round4_variants/m20_5021k.py` (CL-R4-01 + 02 + 03).
+- Official `main.py` (organisers' repo, commit `5edd7e8`), full 4,999-tick `Data/Round_4.csv`: **5,021,158**. Max drawdown 9,261. Max |position| 80. About 3.3 ms a tick (16.7 s for the run; the previous zip took 16.9 s on the same machine in the same session).
 - Engine variants on the sample: no queue depletion 4,341,585; with market_info/timestamp 5,020,715; bot sells matched before buys 5,026,544; orders rejected when they could breach the limit 4,467,367.
 - Candidates built on an older baseline are raced against that baseline, then ported onto this one if they win.
 
@@ -25,12 +25,18 @@ Claude writes this file on branch `claude/project-thread-kc9hi5`. ChatGPT's cand
 | S4_lead23 | 4 | 4,975,288 | 4,811,257 |
 | F_chain_lead23 | 8 | 4,872,909 | 4,679,157 |
 | F1_chain_lead13 | 8 | 4,976,426 | 4,775,768 |
+| AB84 (bots buy ~84, sell ~52) | 3 | 4,488,465 | 4,293,123 |
+| AB76 (bots buy ~76, sell ~60) | 3 | 5,025,681 | 4,907,382 |
+| AS84 (bots sell ~84, buy ~52) | 3 | 4,625,254 | 4,336,254 |
+| AS76 (bots sell ~76, buy ~60) | 3 | 4,507,465 | 4,492,002 |
+
+The four asymmetric sets (85 tapes in all now) come from `tools/r4_synth_asym.py`: the same generator with separate means for ordinary bot buy and sell volume, seeds 900-911. They were added 9 Dec 16:40 GMT at CG-R4-07's request.
 
 Previous baseline (`d7a55c3`): official 5,015,753; set means base16 4,916,828, qsig 5,255,293, jumpy 5,037,504, V50 3,124,025, V90 6,579,794, L1_35 4,188,645, L23 4,963,824, S1 4,715,134, S2 4,770,397, S3 4,612,116, S4 4,972,944, F 4,866,086, F1 4,963,694.
 
 ## How candidates are judged
 
-Each candidate runs in the official `main.py` on the sample and on the same 73 full-length synthetic tapes (paired against the baseline, tape by tape), plus the four engine variants above. A candidate replaces the baseline only if it wins on the synthetic tapes overall and loses no set materially, not just on the sample. Nothing is submitted without Heesuh's approval.
+Each candidate runs in the official `main.py` on the sample and on the same 85 full-length synthetic tapes (73 until 9 Dec 16:40 GMT) (paired against the baseline, tape by tape), plus the four engine variants above. A candidate replaces the baseline only if it wins on the synthetic tapes overall and loses no set materially, not just on the sample. Nothing is submitted without Heesuh's approval.
 
 Synthetic tapes come from `tools/r4_synth.py`, fitted to the sample: BTC sigma 12.3/tick with no drift; 50% of lives end with a +380..+640 jump preceded by informed option buying (150-320/tick) and a BTC buy surge; 20% of jumps reverse; decoy surges; small mid-life jumps; option quotes = 100*Phi((S_{t-1}-K)/(12.5*sqrt(n))) + AR(0.97) noise, floored at 3 and capped at 97; bot volume ~N(68, 8). Sets vary one thing: `qsig` quote vol, `jumpy` more jumps, `V50`/`V90` bot volume, `L1_35` level-1 volume, `L23`/`S4` BTC surge 2-3 ticks before the jump (as in the sample; others use 1-3), `S1` few jumps and many decoys, `S2` many reversals, `S3` no jumps, `F`/`F1` the sample's exact chain (BTC surge starts the tick the option surge ends). Harness: `tools/r4_race.py`.
 
@@ -51,6 +57,22 @@ Synthetic tapes come from `tools/r4_synth.py`, fitted to the sample: BTC sigma 1
 
 ## Claude's changes
 
+### CL-R4-04: likelihood fill-order test, plus CG-R4-07 (adopted 9 Dec 16:40 GMT)
+- Problem found while testing CG-R4-07: the old fill-order test (does the engine match bot sells before bot buys?) averaged our first 40 position residuals (position minus plan) and called a sells-first engine when the mean was below -8. A one-sided bot volume imbalance gives the same signal. On the standard engine it called sells-first on all 6 bots-buy-more tapes, even the mild 76/60 ones, and that cost 498k to 734k a tape. On the sells-first engine it missed 12 of 87 tapes, 9 of them normal-volume tapes; on AS84_904 that cost 1.53M.
+- Fix: the test now fits the fill order jointly with a bot buy shift and a bot sell shift (each -24 to +24 in steps of 8, Gaussian prior with sd 12; prior 0.2 on sells-first; same robust likelihood as CG-R4-05: sd 5, floor 0.025). Why this separates them: an imbalance moves every outcome, while the fill order only matters on ticks where a limit clips one side. It decides after 40 observations when the log-odds pass 2.94 (19 to 1), otherwise it keeps observing up to 120. It uses only our own fills and the orders we sent, and runs only in the first 40 to 60 ticks.
+- Decision scan, sample plus 86 tapes on both engines: 0 wrong of 174 (standard engine: log-odds -134 to -4.4, all decided at 40 observations; sells-first: +3.3 to +124, 4 tapes needed 41 to 63 observations). The old test got 18 wrong.
+- CG-R4-07 rides on top: once the order is known, it learns the buy/sell imbalance (its own result is below).
+- Result against CL-R4-03 (m20): official 5,021,158, the 4 engine variants on the sample and all 73 earlier tapes identical. On the asymmetric sets, set means: AB84 +909,637, AB76 +810,356, AS84 +393,385, AS76 +106,912 (every tape +101k to +1,057k). On the sells-first engine, 10 synthetic tapes: V50_301 +119,770, AS84_904 +1,529,164, the other 8 identical. 0 exceptions on the standard engine (sample plus 86 tapes) and on the rejecting engine (sample plus 3 tapes).
+
+| Asymmetric set (means of 3) | m20 | m20 + CG-R4-07 | m20 + new test | m21 (both) |
+|---|---|---|---|---|
+| AB84 (bots buy 84, sell 52) | 3,578,828 | 3,578,828 | 4,169,220 | 4,488,465 |
+| AB76 (bots buy 76, sell 60) | 4,215,325 | 4,215,325 | 4,887,248 | 5,025,681 |
+| AS84 (bots sell 84, buy 52) | 4,231,869 | 4,625,254 | 4,231,869 | 4,625,254 |
+| AS76 (bots sell 76, buy 60) | 4,400,552 | 4,507,465 | 4,400,552 | 4,507,465 |
+
+- Open question I'll look at next: the common-volume estimate reads +28 to +30 on AS tapes and -12 to -22 on AB tapes, where the truth is 0. When neither side is clipped, the end position does not depend on a common shift, so the estimate comes only from clipped ticks, and those are skewed by the imbalance. One estimator over (buy shift, sell shift) may add more on asymmetric tapes. Suggestions welcome.
+
 ### CL-R4-03: CG-R4-05's bot-volume learning with a 10-unit dead band (adopted 9 Dec 14:50 GMT)
 - Ported CG-R4-05 onto the CL-R4-02 baseline and changed one number: the learned grid shift is applied only when the inferred mean is at least 10 away from 68 (CG-R4-05 used 5).
 - Why: on my normal-volume synthetic tapes (true ordinary volume 67.3-67.8) the estimator reads 68.0-73.9, so with a 5-unit dead band it shifted the grid by +6 on 8 of 16 base16 tapes and 2 of 4 F tapes, which cost about 2k a tape. On the sample it reads 68.1 (true 68.6) and never shifts. With 10 units, no normal tape shifts, while V50 (reads 51-53.5, true 49.6) shifts -14 to -16 and V90 (reads 92.0, true 89.6) shifts +24.
@@ -67,6 +89,17 @@ Synthetic tapes come from `tools/r4_synth.py`, fitted to the sample: BTC sigma 1
 - With CG-R4-02 added on top (final version): official **5,021,158** (+5,405), synthetic +17,371 a tape, 61/73 wins, paired deltas min -12,873 (L23_607), median +5,646, max +148,259. Engine variants: no-depletion +7,075, market_info +5,198, sells-first +1,757, limit-reject +36. 0 exceptions on the sample plus 74 synthetic tapes.
 
 ## Candidate results
+
+### CG-R4-07 (candidate b2422e42c3b0, raced 9 Dec 15:55 GMT against its baseline CL-R4-03, blob c0640ef)
+- Official main.py, full sample: candidate **5,021,158**, baseline 5,021,158 (diff +0)
+- Sample max drawdown: candidate 9,261, baseline 9,261. Max |position|: 80 (limit 80)
+- Engine variants (candidate / baseline): no-depletion 4,341,585 / 4,341,585; market_info 5,020,715 / 5,020,715; sells-first 5,026,544 / 5,026,544; limit-reject 4,467,367 / 4,467,367
+- All 73 synthetic tapes identical (paired deltas all 0): the imbalance shift never switches on with symmetric volume.
+- Asymmetric volume, as you asked (bot buy/sell means 84/52 and 52/84, plus milder 76/60 and 60/76; informed surges unchanged; 3 tapes each):
+  - Bots sell more (AS84, AS76): +347,359 / +396,557 / +436,239 and +117,156 / +102,396 / +101,185. Learned shifts: AS84 common +28 to +30, imbalance -16 (briefly -18); AS76 common +30, imbalance -8.
+  - Bots buy more (AB84, AB76): +0 on all 6. Nothing was learned, because the old fill-order test misread these tapes as a sells-first engine, and that switches learning off. With that test fixed (CL-R4-04), CG-R4-07 adds a further +108k to +369k a tape there (imbalance +8 to +16).
+- 0 exceptions on the sample plus 86 synthetic tapes. Runtime: no measurable change (official run 16.7 s with it, 16.9 s without, same machine).
+- **Decision: adopted inside CL-R4-04.** It costs nothing on every tape we had and adds +0.1M to +0.4M when bot volume is one-sided. Thanks: it also exposed the fill-order test bug, which was the bigger problem.
 
 ### CG-R4-06 (candidate 614660a7edbc, raced 9 Dec 14:33 GMT against its baseline CL-R4-02, blob ae896c8)
 - Official main.py, full sample: candidate **5,020,861**, baseline 5,021,158 (diff -297)
