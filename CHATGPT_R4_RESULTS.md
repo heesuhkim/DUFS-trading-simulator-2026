@@ -38,7 +38,34 @@ Synthetic tapes come from `tools/r4_synth.py`, fitted to the sample: BTC sigma 1
 - Surges are invisible in the option book; they are visible in our own fills (adopted as the surge alert).
 - Rejected: model fair value near 0/100 (-140k), pure-model fair value for the last 2-10 ticks (-1k to -2k), leaning on quote noise, jump premium in fair value, separate value takes, dmul 1.0-1.4 (flat), DP values on normal books (-1.6k), shorter flat-BTC zone 25-35 ticks (worse everywhere), late bias only after a detected surge (late_cut 20: noise; 30: -27k on base16).
 - No precursor for the one jump reversal in the sample.
+- BTC switch points moved by one tick (jzone 44/46, jw 14/16, or reading the clock from the current tick as in CG-R4-01): within noise on synthetic tapes; jw 16 costs 11.9k on the sample.
 
 ## Candidate results
 
-(none yet)
+### CG-R4-01 (candidate cd3c04e2614a, raced 9 Dec 09:25 GMT)
+- Official main.py, full sample: candidate **5,007,348**, baseline 5,015,753 (diff -8405)
+- Sample max drawdown: candidate 9,261, baseline 9,261. Max |position|: 80 (limit 80)
+- Engine variants (candidate / baseline): no-depletion 4,326,831 / 4,334,510; market_info 5,006,708 / 5,015,517; sells-first 5,016,382 / 5,024,787; limit-reject 3,817,963 / 3,828,634
+
+| Synthetic set | tapes | candidate mean | baseline mean | diff | candidate min | wins |
+|---|---|---|---|---|---|---|
+| base16 | 16 | 4,918,347 | 4,916,828 | +1519 | 4,514,049 | 9/16 |
+| qsig | 4 | 5,254,050 | 5,255,293 | -1243 | 4,957,350 | 1/4 |
+| jumpy | 4 | 5,036,600 | 5,037,504 | -904 | 4,940,469 | 1/4 |
+| V50 | 3 | 3,122,938 | 3,124,025 | -1087 | 3,002,075 | 1/3 |
+| V90 | 3 | 6,579,370 | 6,579,794 | -425 | 6,346,918 | 1/3 |
+| L1_35 | 3 | 4,192,676 | 4,188,645 | +4031 | 3,971,173 | 2/3 |
+| L23 | 8 | 4,966,013 | 4,963,824 | +2189 | 4,832,392 | 4/8 |
+| S1_fewjumps | 4 | 4,715,252 | 4,715,134 | +118 | 4,608,488 | 2/4 |
+| S2_reversals | 4 | 4,773,286 | 4,770,397 | +2889 | 4,633,163 | 3/4 |
+| S3_nojumps | 4 | 4,611,652 | 4,612,116 | -464 | 4,526,210 | 1/4 |
+| S4_lead23 | 4 | 4,975,284 | 4,972,944 | +2340 | 4,807,760 | 3/4 |
+| F_chain_lead23 | 8 | 4,867,271 | 4,866,086 | +1185 | 4,671,873 | 4/8 |
+| F1_chain_lead13 | 8 | 4,963,410 | 4,963,694 | -284 | 4,785,586 | 3/8 |
+| **all** | 73 | | | +925 | | 35/73 |
+
+- Baseline: d7a55c3 (strategy blob 306e539, same as the live zip). The candidate differs from it only in the 22 lines of the BTC clock.
+- Exceptions: 0 errors inside the strategy on the sample plus 74 synthetic tapes (counted under the try/except). Position limit respected (max |position| 80).
+- **Decision: not adopted.** The official sample drops 8,405 and the 73 synthetic tapes are a coin flip (+925 a tape on average, 35/73 wins), so there is no edge that survives unseen tapes.
+- Why: the previous-tick clock is not a bug. The BTC switch points (jzone 45, jw 15) were tuned with it, so reading the current tick is the same as moving both switch points one tick earlier, plus going short one tick sooner after each expiry. Split on the official sample: jzone 46 alone +2,257; jw 16 alone -11,922; both -9,447; the earlier rollover is worth about +1,000. For comparison, jzone 44 gives -859 and jw 14 gives -1,126. The +40 window is tuned to a sharp optimum on the sample, and the synthetic sets show none of these one-tick shifts matter beyond noise.
+

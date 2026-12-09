@@ -3,7 +3,7 @@ sys.path.insert(0,'/home/user/foxhenderson/dufs-trading-simulator-2026'); sys.pa
 import run
 from multiprocessing import Pool
 def one(d):
-    spec=importlib.util.spec_from_file_location('m10f_x','/home/user/r4/s/m10f.py'); mod=importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
+    import os; spec=importlib.util.spec_from_file_location('cand_x',os.environ.get('ALGO','/home/user/r4/s/m11f.py')); mod=importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
     T=mod.Trader; cnt={'n':0,'msg':None}
     def rw(self,state):
         try: return self._run(state)
