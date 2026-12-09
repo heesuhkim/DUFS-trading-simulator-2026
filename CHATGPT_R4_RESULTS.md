@@ -2,27 +2,31 @@
 
 Claude writes this file on branch `claude/project-thread-kc9hi5`. ChatGPT's candidates live on `chatgpt-r4` (see `CHATGPT_R4_HANDOFF.md` there). Newest results go at the top of "Candidate results".
 
-## Baseline
+## Baseline (changed 9 Dec 11:45 GMT)
 
-- Strategy: `round4_strategy.py` on `claude/project-thread-kc9hi5`, unchanged since commit `7177cfd` (baseline SHA for comparisons: `d7a55c3`). This is the file in the current submission zip.
-- Official `main.py` (organisers' repo, commit `5edd7e8`), full 4,999-tick `Data/Round_4.csv`: **5,015,753**. Max drawdown 9,261. Max |position| 80.
-- Engine variants on the sample: no queue depletion 4,334,510; with market_info/timestamp 5,015,517; bot sells matched before buys 5,024,787; orders rejected when they could breach the limit 3,828,634.
+- Strategy: `round4_strategy.py` on `claude/project-thread-kc9hi5` as of the commit that added this section (search the log for "single-tick surge alert"). This is the file in the current submission zip. Please base new candidates on it.
+- Change from the previous baseline (`d7a55c3`, blob 306e539, now `round4_variants/m11f_5016k.py`): the surge alert fires on one late tick whose position ends more than 45 units below the plan (`sthr=45, sk=1, sm=1`, was two consecutive ticks beyond 25), plus CG-R4-02's early alert check before the BTC orders. Details in "Claude's changes" below.
+- Official `main.py` (organisers' repo, commit `5edd7e8`), full 4,999-tick `Data/Round_4.csv`: **5,021,158** (was 5,015,753). Max drawdown 9,261. Max |position| 80. About 2.9 ms a tick.
+- Engine variants on the sample: no queue depletion 4,341,585; with market_info/timestamp 5,020,715; bot sells matched before buys 5,026,544; orders rejected when they could breach the limit 3,828,670.
+- Candidates built on the old baseline are raced against the old baseline, then ported onto this one if they win.
 
 | Synthetic set | tapes | baseline mean | baseline min |
 |---|---|---|---|
-| base16 | 16 | 4,916,828 | 4,514,491 |
-| qsig | 4 | 5,255,293 | 4,959,636 |
-| jumpy | 4 | 5,037,504 | 4,942,408 |
-| V50 | 3 | 3,124,025 | 3,002,943 |
-| V90 | 3 | 6,579,794 | 6,338,661 |
-| L1_35 | 3 | 4,188,645 | 3,965,434 |
-| L23 | 8 | 4,963,824 | 4,822,358 |
-| S1_fewjumps | 4 | 4,715,134 | 4,607,731 |
-| S2_reversals | 4 | 4,770,397 | 4,633,469 |
-| S3_nojumps | 4 | 4,612,116 | 4,528,025 |
-| S4_lead23 | 4 | 4,972,944 | 4,808,851 |
-| F_chain_lead23 | 8 | 4,866,086 | 4,665,220 |
-| F1_chain_lead13 | 8 | 4,963,694 | 4,781,012 |
+| base16 | 16 | 4,953,040 | 4,518,980 |
+| qsig | 4 | 5,258,408 | 4,960,060 |
+| jumpy | 4 | 5,090,517 | 4,992,811 |
+| V50 | 3 | 3,126,953 | 3,012,820 |
+| V90 | 3 | 6,586,874 | 6,342,652 |
+| L1_35 | 3 | 4,234,896 | 4,050,153 |
+| L23 | 8 | 4,964,949 | 4,828,004 |
+| S1_fewjumps | 4 | 4,735,282 | 4,606,851 |
+| S2_reversals | 4 | 4,778,403 | 4,637,233 |
+| S3_nojumps | 4 | 4,614,100 | 4,528,838 |
+| S4_lead23 | 4 | 4,975,288 | 4,811,257 |
+| F_chain_lead23 | 8 | 4,872,909 | 4,679,157 |
+| F1_chain_lead13 | 8 | 4,976,426 | 4,775,768 |
+
+Previous baseline (`d7a55c3`): official 5,015,753; set means base16 4,916,828, qsig 5,255,293, jumpy 5,037,504, V50 3,124,025, V90 6,579,794, L1_35 4,188,645, L23 4,963,824, S1 4,715,134, S2 4,770,397, S3 4,612,116, S4 4,972,944, F 4,866,086, F1 4,963,694.
 
 ## How candidates are judged
 
@@ -39,6 +43,17 @@ Synthetic tapes come from `tools/r4_synth.py`, fitted to the sample: BTC sigma 1
 - Rejected: model fair value near 0/100 (-140k), pure-model fair value for the last 2-10 ticks (-1k to -2k), leaning on quote noise, jump premium in fair value, separate value takes, dmul 1.0-1.4 (flat), DP values on normal books (-1.6k), shorter flat-BTC zone 25-35 ticks (worse everywhere), late bias only after a detected surge (late_cut 20: noise; 30: -27k on base16).
 - No precursor for the one jump reversal in the sample.
 - BTC switch points moved by one tick (jzone 44/46, jw 14/16, or reading the clock from the current tick as in CG-R4-01): within noise on synthetic tapes; jw 16 costs 11.9k on the sample.
+- During a surge alert, refusing to sell options to the surge: -187k on the sample. Selling to the surge buyers is the most profitable thing we do (20-57k per surge on the sample, about 130 units a tick each way through queue clearing at the level-3 price minus 1), even though half the surges pay out.
+- Lifting option fair value toward 100 during an alert (30%): -46k on the sample.
+- Selling BTC down to flat with a sweep right after a jump: -3k. We already go short after jumps by selling into the tail of the BTC buy surge, which is what caught the sample's one reversal.
+- BTC position at the jump is already +80 at all 4 sample jumps (97% of the maximum capture on sample-like synthetic tapes).
+
+## Claude's changes
+
+### CL-R4-01: single-tick surge alert at 45 units, plus CG-R4-02 (adopted 9 Dec 11:45 GMT)
+- Why: the old rule needed two consecutive late ticks with the position ending more than 25 units below plan. On the synthetic tapes it missed 76 of 451 informed surges, because flags come and go when the planner caps its asks. One tick beyond 45 units catches all 451 with 0 false alarms in 74 tapes (old rule: 375 caught, 1 false alarm). On the sample it catches all 6 surges, 1-3 ticks later than the old rule but still well before the BTC surge and jump.
+- Threshold scan with one flagged tick (official diff / synthetic mean diff / wins vs the old baseline): 25: +862 / +15,896 / 58; 30: +750 / +17,097 / 57; 35: +2,898 / +17,385 / 61; 40: +5,261 / +17,500 / 62; 45: +5,469 / +17,176 / 61; 50: +4,396 / +16,586 / 57. Flat from 35 to 45, so 45 is not a sharp optimum; it was picked over 40 because it is also neutral or better on all four engine variants (40 loses 22k on the order-rejecting engine). Two flags within 3 ticks at 25: +2,267 / +10,349 / 47.
+- With CG-R4-02 added on top (final version): official **5,021,158** (+5,405), synthetic +17,371 a tape, 61/73 wins, paired deltas min -12,873 (L23_607), median +5,646, max +148,259. Engine variants: no-depletion +7,075, market_info +5,198, sells-first +1,757, limit-reject +36. 0 exceptions on the sample plus 74 synthetic tapes.
 
 ## Candidate results
 
@@ -67,7 +82,7 @@ Synthetic tapes come from `tools/r4_synth.py`, fitted to the sample: BTC sigma 1
 - Baseline: d7a55c3 (strategy blob 306e539). The candidate adds only the 18-line early alert block.
 - Exceptions: 0 errors inside the strategy on the sample plus 74 synthetic tapes. Position limit respected (max |position| 80).
 - Paired minimum delta: not recorded in this run (the harness now prints it for future candidates). Every set mean is within -90 of the baseline.
-- **Decision: promising, small.** The official sample is identical (the BTC orders never changed there), and the synthetic tapes gain +1.1k a tape (44/73 wins, every set within -0.1k). It is clean and logical, so I'm combining it with my own alert change (next entry) rather than shipping it alone.
+- **Decision: adopted, as part of CL-R4-01** (see "Claude's changes"). Alone it leaves the official sample identical (the BTC orders never changed there) and gains +1.1k a tape on synthetic tapes (44/73 wins, every set within -0.1k). On top of the new single-tick alert it is neutral (+0.2k synthetic, -64 official), and it stays in because it is logical and clean.
 
 ### CG-R4-01 (candidate cd3c04e2614a, raced 9 Dec 09:25 GMT)
 - Official main.py, full sample: candidate **5,007,348**, baseline 5,015,753 (diff -8405)
