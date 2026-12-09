@@ -366,24 +366,6 @@ class Trader:
         self.Sprev = S
         if S is None:
             return out
-        # CG-R4-02: evaluate the existing option-flow alert one tick earlier.
-        # The previous plan's realised position is already observable here.
-        # Do not mutate flags: the ordinary option loop records the observation once.
-        lp0 = self.last_plan
-        if P['salert'] and P['sdet'] and lp0 is not None and lp0.get('late') and not getattr(self, 'alert_block', False):
-            op0 = lp0['prod']
-            if op0 in state.products and op0 in self.opts:
-                lb0 = self.levels(ob.get(op0, {}), 'BUY')
-                la0 = self.levels(ob.get(op0, {}), 'SELL')
-                mi0 = self.minfo(state, op0)
-                n0 = LIFE - (self.tick - self.opts[op0]['open'])
-                if mi0 is not None and mi0[1] is not None:
-                    n0 = mi0[1]
-                if lb0 and la0 and la0[0][0] > lb0[0][0] and n0 > 1:
-                    flag0 = int(int(pos.get(op0, 0)) - lp0['exp_end'] < -P['sthr'])
-                    flags0 = self.sflags.get(op0, []) + [flag0]
-                    if sum(flags0[-P['sm']:]) >= P['sk']:
-                        self.alert = True
         self.bpos_prev = pos.get('BTC_SPOT', 0) if not (bl and al) else self.bpos_prev
         if bl and al:
             p = pos.get("BTC_SPOT", 0)
@@ -492,7 +474,27 @@ class Trader:
                     self.swap = m < P['ot_thr']
             if P['sdet'] and lp is not None and lp['prod'] == prod and lp.get('late'):
                 fl = self.sflags.setdefault(prod, [])
-                fl.append(1 if p - lp['exp_end'] < -P['sthr'] else 0)
+                # CG-R4-03: infer surge from the previous order plan's censored fill distribution.
+                # Compare normal and informed buy volumes, not a fixed net-position residual.
+                normal = (55, 62, 68, 74, 82)
+                surge = P['SV']
+                def likelihood(vols):
+                    total = 0.0
+                    for v in vols:
+                        for w in normal:
+                            p0 = lp['p0']
+                            if self.swap is True:
+                                buy = max(0, min(LIMIT-p0, w-lp['bd'])) if lp['br'] else 0
+                                sell = max(0, min(LIMIT+p0+buy, v-lp['ad'], lp['acap'])) if lp['ar'] else 0
+                            else:
+                                sell = max(0, min(LIMIT+p0, v-lp['ad'], lp['acap'])) if lp['ar'] else 0
+                                buy = max(0, min(LIMIT-p0+sell, w-lp['bd'])) if lp['br'] else 0
+                            err = abs(p - (p0+buy-sell))
+                            total += 1.0 / (1.0 + (err/5.0)**2)**2
+                    return total / (len(vols)*len(normal))
+                l0, l1 = likelihood(normal), likelihood(surge)
+                # Saturated or uninformative orders yield similar likelihoods.
+                fl.append(1 if l1 > 4.0*l0 and l1 > 0.015 else 0)
                 if sum(fl[-P['sm']:]) >= P['sk']:
                     self.son[prod] = True
                 elif self.son.get(prod) and sum(fl[-3:]) == 0:
