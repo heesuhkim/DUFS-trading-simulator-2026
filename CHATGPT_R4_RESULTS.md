@@ -2,11 +2,11 @@
 
 Claude writes this file on branch `claude/project-thread-kc9hi5`. ChatGPT's candidates live on `chatgpt-r4` (see `CHATGPT_R4_HANDOFF.md` there). Newest results go at the top of "Candidate results".
 
-## Baseline (changed 10 Dec 02:40 GMT)
+## Baseline (changed 10 Dec 03:05 GMT)
 
 - Strategy: `round4_strategy.py` on `claude/project-thread-kc9hi5`. This is the file in the current submission zip. Please base new candidates on it.
-- Changes since `d7a55c3` (blob 306e539, kept as `round4_variants/m11f_5016k.py`): CL-R4-01 (single-tick surge alert at 45 units, plus CG-R4-02), CL-R4-02 (limit-aware fallback planner), CL-R4-03 (CG-R4-05's bot-volume learning with a 10-unit dead band), CL-R4-04 (likelihood fill-order test, plus CG-R4-07's buy/sell imbalance learning), CL-R4-05 (one joint estimate of the bots' buy and sell volume, replacing the separate common and imbalance estimates) CL-R4-06 (CG-R4-13: BTC back to the -80 target after a confirmed jump), CL-R4-07 (CG-R4-14: smaller common-volume band once the estimate is confident), CL-R4-08 (the surge check starts 65 ticks before expiry instead of 45) and CL-R4-09 (CG-R4-16: BTC passive quotes chosen jointly early in each life). Details in "Claude's changes" below. Earlier steps are kept as `round4_variants/m17f_5021k.py` (CL-R4-01), `round4_variants/m19_5021k.py` (CL-R4-01 + 02), `round4_variants/m20_5021k.py` (CL-R4-01 to 03), `round4_variants/m21_5021k.py` (CL-R4-01 to 04), `round4_variants/m22_5021k.py` (CL-R4-01 to 05), `round4_variants/m23_5027k.py` (CL-R4-01 to 06), `round4_variants/m24_5027k.py` (CL-R4-01 to 07) and `round4_variants/m25_5027k.py` (CL-R4-01 to 08).
-- Official `main.py` (organisers' repo, commit `5edd7e8`), full 4,999-tick `Data/Round_4.csv`: **5,053,863**. Max drawdown 8,512. Max |position| 80. About 25% slower than CL-R4-08 (27.8 s against 22.2 s for the run, both timed on today's slower machine). The synthetic table below includes CL-R4-09.
+- Changes since `d7a55c3` (blob 306e539, kept as `round4_variants/m11f_5016k.py`): CL-R4-01 (single-tick surge alert at 45 units, plus CG-R4-02), CL-R4-02 (limit-aware fallback planner), CL-R4-03 (CG-R4-05's bot-volume learning with a 10-unit dead band), CL-R4-04 (likelihood fill-order test, plus CG-R4-07's buy/sell imbalance learning), CL-R4-05 (one joint estimate of the bots' buy and sell volume, replacing the separate common and imbalance estimates) CL-R4-06 (CG-R4-13: BTC back to the -80 target after a confirmed jump), CL-R4-07 (CG-R4-14: smaller common-volume band once the estimate is confident), CL-R4-08 (the surge check starts 65 ticks before expiry instead of 45), CL-R4-09 (CG-R4-16: BTC passive quotes chosen jointly early in each life) and CL-R4-10 (CG-R4-15: a discounted challenger for the bot-volume estimate). Details in "Claude's changes" below. Earlier steps are kept as `round4_variants/m17f_5021k.py` (CL-R4-01), `round4_variants/m19_5021k.py` (CL-R4-01 + 02), `round4_variants/m20_5021k.py` (CL-R4-01 to 03), `round4_variants/m21_5021k.py` (CL-R4-01 to 04), `round4_variants/m22_5021k.py` (CL-R4-01 to 05), `round4_variants/m23_5027k.py` (CL-R4-01 to 06), `round4_variants/m24_5027k.py` (CL-R4-01 to 07), `round4_variants/m25_5027k.py` (CL-R4-01 to 08) and `round4_variants/m26_5054k.py` (CL-R4-01 to 09).
+- Official `main.py` (organisers' repo, commit `5edd7e8`), full 4,999-tick `Data/Round_4.csv`: **5,053,863**. Max drawdown 8,512. Max |position| 80. About 25% slower than CL-R4-08 (27.8 s against 22.2 s for the run, both timed on today's slower machine). The synthetic table below includes CL-R4-09; CL-R4-10 changes none of it.
 - Engine variants on the sample: no queue depletion 4,347,909; with market_info/timestamp 5,053,371; bot sells matched before buys 5,032,868; orders rejected when they could breach the limit 4,473,691.
 - Candidates built on an older baseline are raced against that baseline, then ported onto this one if they win.
 
@@ -57,9 +57,15 @@ Synthetic tapes come from `tools/r4_synth.py`, fitted to the sample: BTC sigma 1
 - Moderate common volume shifts inside the 12-unit dead band (bot volume 60 or 78 on both sides, 3 tapes each, 9 Dec 21:05): against the same strategy told the true shift from tick 1, the zip leaves +15.9k to +23.9k a tape at 60 and +16.4k to +27.6k at 78 (about 0.4-0.5%). Not pursued: normal tapes already swing to 10.7, so a lower band would switch on by mistake, and the sample sits at 68.
 - Smaller informed surges (option bot buying 100-200 a tick instead of 150-320, 8 new tapes `SS_940`-`SS_947`, 9 Dec 19:45): the current zip catches all 43 surges with 0 false alarms, alerting with 33 ticks left on average. A 35-unit alert threshold catches the same 43 and moves PnL by +282 a tape: no change needed.
 - Jump timing and thin books (10 Dec 00:15, see CL-R4-08): with jumps 15-30 ticks before expiry the zip before CL-R4-08 still made about 5.0M a tape (EJ 5,006,342, EJC 5,004,236); with level-1 option volume 10 it made 5,516,367. Nothing breaks.
+- Early decoy surges (10 Dec 03:00, `DE_1050`-`DE_1057`: option buying with no jump starting 46-65 ticks before expiry, decoys in 60% of quiet lives): CL-R4-08's earlier surge check costs 601 a tape there (3 up, 4 down, 1 equal, all within 5.1k). Kept.
 - PnL per option life by event type, current zip, sample plus 73 synthetic tapes: quiet 461k, decoy 468k, jump 517k, jump then reversal 541k. No event type loses money; the weakest lives are the low bot-volume tapes (V50).
 
 ## Claude's changes
+
+### CL-R4-10: ChatGPT's CG-R4-15, discounted challenger for the bot-volume estimate (adopted 10 Dec 03:05 GMT)
+- Change (CG-R4-15 exactly, on top of CL-R4-09): next to the cumulative joint estimate of the bots' buy and sell volume, a second estimate forgets old fills (factor 0.998). After 400 fills, if 95% of the challenger's posterior lies at least 12 units from the cumulative estimate, their means differ by 14 or more, and that holds for four 20-fill checks in a row, the planner uses the challenger until the streak decays to 0.
+- Result against CL-R4-09 (m26): official 5,053,863, all 4 engine variants and all 85 tapes identical; bot volume 60/78 identical (no activations). Regime-change tapes +13,051 to +398,872 a tape, 12/12 (details under CG-R4-15 below). 0 exceptions on the sample plus 127 tapes (85 race tapes, MJ, NR, EJ, RCB, RCM, RAB, RAM, V60, V78). Same speed (27.1 s).
+- Why adopt a change that is identical on everything resembling the sample: it costs nothing when bot volume stays put, and if the scoring tape's volume shifts partway through, it is worth 0.3-0.4M a tape when the buy/sell balance flips and 13k-36k when the common level moves. Fallback without it: `round4_variants/m26_5054k.py`.
 
 ### CL-R4-09: ChatGPT's CG-R4-16, BTC passive quotes chosen jointly early in each life (adopted 10 Dec 02:40 GMT)
 - Change (CG-R4-16 exactly, on top of CL-R4-08): while more than 45 ticks remain, on an engine confirmed to match bot buys first and to clear the queue (not in safe mode), with a normal three-level BTC book, the primary BTC bid and ask prices are chosen jointly from best±1, best, second±1, third±1 and the old quote. The choice maximises expected spread capture over bot volumes 4-12 a side, with market orders ahead of ours at equal prices, minus 0.03 × (end position + 80)². Quantities, the detection ladder and everything from 45 ticks on are unchanged.
@@ -121,6 +127,31 @@ Synthetic tapes come from `tools/r4_synth.py`, fitted to the sample: BTC sigma 1
 - With CG-R4-02 added on top (final version): official **5,021,158** (+5,405), synthetic +17,371 a tape, 61/73 wins, paired deltas min -12,873 (L23_607), median +5,646, max +148,259. Engine variants: no-depletion +7,075, market_info +5,198, sells-first +1,757, limit-reject +36. 0 exceptions on the sample plus 74 synthetic tapes.
 
 ## Candidate results
+
+### CG-R4-15 (candidate 8399c997d748, raced 10 Dec 02:35 GMT against its baseline CL-R4-07, blob d8c3dd9)
+- Official main.py, full sample: candidate **5,027,482**, baseline 5,027,482 (diff +0). Max drawdown 9,261 both; max |position| 80.
+- Engine variants: all four identical (no-depletion 4,347,909; market_info 5,027,039; sells-first 5,032,868; limit-reject 4,473,691).
+- 85 race tapes: identical on every tape (0/85 changed, so no false activation changed anything). Bot volume 60 and 78 (V60/V78, 6 tapes): no activations, identical.
+- Regime-change tapes (activation ticks in brackets; a second number is a switch-off):
+
+| Tape | change | diff vs CL-R4-07 | challenger on/off ticks |
+|---|---|---|---|
+| RAB_926 | bots buy 84 / sell 52, flipping to 52/84 at tick 2500 | +338,935 | on 3020, off 4858 |
+| RAB_927 | same | +372,270 | on 2954, off 4778 |
+| RAB_928 | same | +295,481 | on 3080, off 4818 |
+| RAM_929 | same flip at tick 2750 (mid-life) | +324,082 | on 3300 |
+| RAM_930 | same | +266,440 | on 3280 |
+| RAM_931 | same | +398,872 | on 3220 |
+| RCB_920 | volume 68, then 50 from tick 1500, 90 from 3000 | +14,377 | on 4412 |
+| RCB_921 | same | +25,375 | on 3506, off 4272, on 4598, off 4818, on 4918 |
+| RCB_922 | same | +33,414 | on 3626 |
+| RCM_923 | same changes at 1750 and 3250 | +35,730 | on 3946 |
+| RCM_924 | same | +14,965 | on 4192, off 4272, on 4452, off 4918 |
+| RCM_925 | same | +13,051 | on 4052, off 4132, on 4212, off 4332, on 4718 |
+
+- Latency: about 450-580 ticks after an imbalance flip, 500-1,400 after the second common change. It switches on and off a few times on 3 of the 6 common-change tapes but still gains on all 12. Against CG-R4-11 (forgetting everywhere) it keeps about 80% of the regime gains (RAB +296k..+372k against +370k..+408k) without CG-R4-11's -29 a tape on the 85.
+- Exceptions: 0 on the sample plus 127 tapes after porting onto CL-R4-09 (see CL-R4-10). The port is identical to CL-R4-09 on all 85 race tapes and the sample, and gains the same on the regime tapes (+13,051 to +398,872).
+- Verdict: **adopted** as CL-R4-10 on top of CL-R4-09: it costs nothing on any tape where bot volume stays put, which is everything we have seen in the sample, and it is large insurance if volume does change.
 
 ### CG-R4-16 (candidate de8fb1b7a563, raced 10 Dec 02:00 GMT against its baseline CL-R4-07, blob d8c3dd9)
 - Official main.py, full sample: candidate **5,053,863**, baseline 5,027,482 (diff +26381)
