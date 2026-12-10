@@ -660,7 +660,23 @@ class Trader:
                     self.bmode = 1; self.bstart = self.tick; self.bS0 = S
                 elif d >= P['det_thr'] and fd:
                     self.bmode = -1; self.bstart = self.tick; self.bS0 = S
+            # Score a prior detected jump from prices seen since it, once.
+            # The resulting vote only affects later jumps, not this event.
+            last_event = getattr(self, 'hedge_jump', -100)
+            if 1 <= self.tick - last_event <= 8 and getattr(self, 'hedge_voted', -100) != last_event:
+                follow = S - self.hedge_anchor
+                if abs(follow) >= 130:
+                    self.hedge_voted = last_event
+                    self.hedge_latest_up = follow >= 130
+                    seconds, reversals = getattr(self, 'hedge_votes', (0, 0))
+                    self.hedge_votes = (seconds + (follow >= 130), reversals + (follow <= -130))
             if self.alert and Sp is not None and S - Sp >= P['sjump']:
+                seconds, reversals = getattr(self, 'hedge_votes', (0, 0))
+                self.hedge_go = seconds > reversals and getattr(self, "hedge_latest_up", False)
+                self.hedge_jump = self.tick
+                self.hedge_anchor = S
+                self.hedge_peak = S
+                self.hedge_flip = -100
                 self.alert = False
                 for k in list(self.son):
                     self.son[k] = False
@@ -674,7 +690,27 @@ class Trader:
                 elif self.tick - self.bstart >= P['hold']:
                     self.bmode = 0
             self.full = False; self.full_up = False; self.full_dn = False
-            if self.bmode == 1:
+            since = self.tick - getattr(self, 'hedge_jump', -100)
+            hedge_side = 0
+            if self.bmode == 0 and 0 <= since <= 8:
+                self.hedge_peak = max(self.hedge_peak, S)
+                if False and self.hedge_peak - S >= 38 and self.hedge_flip < self.hedge_jump:
+                    self.hedge_flip = self.tick
+                if False and 0 <= self.tick - self.hedge_flip <= 2:
+                    hedge_side = -1
+                elif getattr(self, "hedge_go", False) and since <= 4 and self.hedge_peak - S < 38 and self.hedge_flip < self.hedge_jump:
+                    hedge_side = 1
+            if hedge_side:
+                room = LIMIT - p if hedge_side > 0 else LIMIT + p
+                ladder = al if hedge_side > 0 else bl
+                for px, size in ladder:
+                    if room <= 0 or hedge_side * (px - ladder[0][0]) > 12:
+                        break
+                    q = min(room, size)
+                    if q > 0:
+                        out.append(Order("BTC_SPOT", int(px), int(hedge_side*q)))
+                        room -= q
+            elif self.bmode == 1:
                 if p < LIMIT:
                     out.append(Order("BTC_SPOT", int(S + P['sweep']), LIMIT - p))
             elif self.bmode == -1:
