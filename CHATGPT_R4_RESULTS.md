@@ -60,6 +60,7 @@ Synthetic tapes come from `tools/r4_synth.py`, fitted to the sample: BTC sigma 1
 - Early decoy surges (10 Dec 03:00, `DE_1050`-`DE_1057`: option buying with no jump starting 46-65 ticks before expiry, decoys in 60% of quiet lives): CL-R4-08's earlier surge check costs 601 a tape there (3 up, 4 down, 1 equal, all within 5.1k). Kept.
 - PnL per option life by event type, current zip, sample plus 73 synthetic tapes: quiet 461k, decoy 468k, jump 517k, jump then reversal 541k. No event type loses money; the weakest lives are the low bot-volume tapes (V50).
 - BTC end-position penalty in the joint BTC quote choice (CL-R4-09/11 use 0.03 per unit squared; 10 Dec 08:40, paired against the current zip): 0.02 gives R4 +255 a tape (8/16 up), F +2,688 (5/8), F1 +3,469 (6/8), but D32 (the sample's -0.32 drift) -2,755 (2/8) and D50M (drift -0.5) -5,210 (1/4). 0.045 gives R4 -3,449 (1/16), F -3,532 (1/8), F1 -5,472 (0/8), D32 +130 (3/8), D50M +1,466 (3/4). Neither value wins on both the no-drift and the drift tapes, so 0.03 stays.
+- When BTC leaves the -80 drift bet (`jzone`, 45 ticks before expiry), rechecked under joint BTC quoting (10 Dec 09:15, paired against the current zip, mean a tape): 40 ticks: R4 -142 (8/16), D32 +2,151 (5/8), early jumps EJ -7,829 (2/8, worst -27.0k). 50 ticks: R4 -211 (8/16), D32 -176 (4/8), EJ +4,514 (4/8). 55 ticks: R4 -28 (7/16), D32 -1,776 (3/8), EJ +4,376 (4/8). Per-tape swings are 5-17k, so all of these are noise or a straight trade between drift income and early-jump cover: 45 stays.
 
 ## Claude's changes
 
