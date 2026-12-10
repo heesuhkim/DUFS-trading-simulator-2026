@@ -312,27 +312,10 @@ class Trader:
             elif self.jl_rapid_streak == 0:
                 ra = False
             self.jl_rapid_active = ra
-            # CG-R4-19: allow fast common-liquidity adaptation only when
-            # recent evidence separates BOTH volume directions from the old regime.
-            dc = 1 if rc > c else -1
-            common_mass = sum(wi for wi, ci, hi in zip(rw, self.jl_c, self.jl_h)
-                              if dc*(ci-c) - abs(hi-h) >= 12)/R
-            common_change = (self.liq_obs >= 400 and abs(rc-c) >= 18
-                             and abs(rh-h) <= 8 and common_mass >= 0.97)
-            cs = getattr(self, 'jl_common_rapid_streak', 0)
-            self.jl_common_rapid_streak = min(5, cs+1) if common_change else max(0, cs-1)
-            ca = getattr(self, 'jl_common_rapid_active', False)
-            if self.jl_common_rapid_streak >= 3:
-                ca = True
-            elif self.jl_common_rapid_streak == 0:
-                ca = False
-            self.jl_common_rapid_active = ca
             if active:
                 c, h, w, W = fc, fh, fw, F
             if ra:
                 c, h, w, W = rc, rh, rw, R
-            elif ca:
-                c, w, W = rc, rw, R
             self.jl_est = (round(c, 1), round(h, 1))
             # CG-R4-14: allow moderate persistent common shifts only after
             # substantial evidence, using posterior mass outside the nominal band.
@@ -593,7 +576,30 @@ class Trader:
         db = min(P['det'], LIMIT-p-qb)
         da = min(P['det'], LIMIT+p-qa)
         pb, pa = bl[1][0]+1, al[1][0]-1
+        # CG-R4-20: fit ordinary BTC flow from censored net-position observations.
+        # Only prior orders and realised positions enter this likelihood.
         V = (4, 6, 8, 10, 12)
+        means = (4, 6, 8, 10, 12, 14, 16)
+        prior = getattr(self, '_btc_flow_ll', [-(m-8)**2/18 for m in means])
+        last = getattr(self, '_btc_flow_last', None)
+        self._btc_flow_last = None
+        if last is not None and last[0] == self.tick-1:
+            _, start, outcomes = last
+            if abs(p-start) <= 24:
+                for j, counts in enumerate(outcomes):
+                    prior[j] += log(0.015 + counts.get(p, 0.0))
+                top = max(prior)
+                prior = [max(-1000.0, x-top) for x in prior]
+                self._btc_flow_ll = prior
+                self._btc_flow_n = getattr(self, '_btc_flow_n', 0)+1
+        weights = [exp(x-max(prior)) for x in prior]
+        z = sum(weights)
+        mu = sum(m*w for m,w in zip(means,weights))/z
+        if getattr(self, '_btc_flow_n', 0) >= 200 and abs(mu-8) >= 3:
+            direction = 1 if mu>8 else -1
+            if sum(w for m,w in zip(means,weights) if direction*(m-8)>=2)/z >= .98:
+                center = int(2*floor(mu/2+.5))
+                V = tuple(max(0,center+d) for d in (-4,-2,0,2,4))
         def schedule(lv, quotes, sign):
             wall = lv[-1][0]
             qmap = {px:[q,0] for px,q in lv}
@@ -630,6 +636,22 @@ class Trader:
                 if score > best:
                     best = score
                     result = (b,a)
+        # Likelihood of observed end inventory, integrating over both hidden flows.
+        # Keep a robust floor and skip large realised changes (likely informed flow).
+        b,a = result
+        sa = schedule(al,((a,qa),(pa,da)),1)
+        sb = schedule(bl,((b,qb),(pb,db)),-1)
+        outcomes = []
+        for m in means:
+            counts = {}
+            for u in (-4,-2,0,2,4):
+                f,_ = fill(sa,max(0,m+u),LIMIT+p,1)
+                for v in (-4,-2,0,2,4):
+                    h,_ = fill(sb,max(0,m+v),LIMIT-p+f,-1)
+                    end = p-f+h
+                    counts[end] = counts.get(end,0.0)+.04
+            outcomes.append(counts)
+        self._btc_flow_last = (self.tick,p,outcomes)
         return result
 
     def _run(self, state):
