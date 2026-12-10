@@ -312,10 +312,27 @@ class Trader:
             elif self.jl_rapid_streak == 0:
                 ra = False
             self.jl_rapid_active = ra
+            # CG-R4-19: allow fast common-liquidity adaptation only when
+            # recent evidence separates BOTH volume directions from the old regime.
+            dc = 1 if rc > c else -1
+            common_mass = sum(wi for wi, ci, hi in zip(rw, self.jl_c, self.jl_h)
+                              if dc*(ci-c) - abs(hi-h) >= 12)/R
+            common_change = (self.liq_obs >= 400 and abs(rc-c) >= 18
+                             and abs(rh-h) <= 8 and common_mass >= 0.97)
+            cs = getattr(self, 'jl_common_rapid_streak', 0)
+            self.jl_common_rapid_streak = min(5, cs+1) if common_change else max(0, cs-1)
+            ca = getattr(self, 'jl_common_rapid_active', False)
+            if self.jl_common_rapid_streak >= 3:
+                ca = True
+            elif self.jl_common_rapid_streak == 0:
+                ca = False
+            self.jl_common_rapid_active = ca
             if active:
                 c, h, w, W = fc, fh, fw, F
             if ra:
                 c, h, w, W = rc, rh, rw, R
+            elif ca:
+                c, w, W = rc, rw, R
             self.jl_est = (round(c, 1), round(h, 1))
             # CG-R4-14: allow moderate persistent common shifts only after
             # substantial evidence, using posterior mass outside the nominal band.
