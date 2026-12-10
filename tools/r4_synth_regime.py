@@ -1,7 +1,7 @@
 import numpy as np, pandas as pd, os
 from math import erf, sqrt
 def Phi(x): return 0.5*(1+erf(x/sqrt(2)))
-def gen(seed, out, p_jump=0.5, p_rev=0.2, p_decoy=0.3, sig=12.3, qsig=12.5, ticks=4999, life=499, vmean=68, v1mean=21, vbm=None, vsm=None, lead=(1,4), chain=0, surge=(150,320), p_second=0.0, jump=(380,640), qn=0.8):
+def gen(seed, out, p_jump=0.5, p_rev=0.2, p_decoy=0.3, sig=12.3, qsig=12.5, ticks=4999, life=499, vmean=68, v1mean=21, vbm=None, vsm=None, lead=(1,4), chain=0, surge=(150,320), p_second=0.0, jump=(380,640), qn=0.8, jwin=None, olead=None):
     R=np.random.default_rng(seed)
     T=np.arange(1,ticks+1)*100
     nl=10
@@ -11,11 +11,13 @@ def gen(seed, out, p_jump=0.5, p_rev=0.2, p_decoy=0.3, sig=12.3, qsig=12.5, tick
     for L in range(nl):
         exp_tick=min((L+1)*500, ticks)  # tick index (1-based) of expiry
         if R.random()<p_jump:
-            tau=exp_tick-(R.integers(4,14) if chain else R.integers(1,14))
+            if jwin is not None: tau=exp_tick-R.integers(jwin[0],jwin[1])
+            else: tau=exp_tick-(R.integers(4,14) if chain else R.integers(1,14))
             jumps[tau]=jumps.get(tau,0)+R.uniform(jump[0],jump[1])
             st=tau-R.integers(lead[0],lead[1])
             for k in range(st, st+7): btc_surge[k]=('B',R.integers(100,180))
-            so=exp_tick-(R.integers(32,42) if chain else R.integers(30,40))
+            if olead is not None: so=tau-R.integers(olead[0],olead[1])
+            else: so=exp_tick-(R.integers(32,42) if chain else R.integers(30,40))
             se=st if chain else so+R.integers(17,29)
             for k in range(so, se): opt_surge[(L,k)]=('B',R.integers(surge[0],surge[1]))
             if R.random()<p_rev:
