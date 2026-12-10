@@ -66,6 +66,7 @@ Synthetic tapes come from `tools/r4_synth.py`, fitted to the sample: BTC sigma 1
 - Option inventory lean outside the last 45 ticks (`pen_c`, +30 since 8 Dec; applies to typical-moneyness options, OTM/ITM use the DP tables), 10 Dec 10:35, 48 Monte Carlo tapes MC_5000-5047 paired against the current zip: 0 gives -10,656 a tape (0/48 up), 15 gives -2,313 (9/48), 45 gives -1,054 (14/48, se 556). +30 stays.
 - Late-phase pull toward +80 options (`late_pen`, 0.08 since 9 Dec), 10 Dec 10:50, same 48 Monte Carlo tapes: 0.05 gives -1,864 a tape (15/48 up, se 542); 0.12 gives -2,075 (15/48, se 1,068, worst -48.3k). 0.08 stays.
 - Option inventory during a surge alert (10 Dec 11:10). Before BTC jumps the zip holds about +50 options on average (25 jumps on 6 Monte Carlo tapes, only 2 at +80, a few near 0), because the planner sells its own inventory to the surge buyers and rebuys from the refreshed book. A stronger pull toward +80 while the alert is on (penalty 0.2/0.4/1.0 instead of 0.08, fair value unchanged so queue clearing continues) lifts the position at jumps (about 44 to 68 at 0.4) but costs 25-35k a tape on 3 tapes; a weaker pull (0.02/0.04) costs 2-11k. The surge profit needs those inventory swings, so the current balance stays.
+- Start of the late +80 option phase (`late_n`, 45 ticks), 10 Dec 11:30, 48 Monte Carlo tapes: 40 gives -143 a tape (se 337, 34/48 up), 50 gives +758 (se 675, 14/48 up, one +23k outlier). Noise both ways: 45 stays.
 
 ## Claude's changes
 
