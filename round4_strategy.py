@@ -255,45 +255,20 @@ class Trader:
             fy.append([row[j]+row[j+1]+row[j+2]+row[j+3]+row[j+4] for j in range(len(X)-4)])
         m = len(X) - 4
         ll = self.jl_ll
-        # CG-R4-15: discounted challenger and persistent change gate.
-        fast = getattr(self, 'jl_fast', ll[:])
         k = 0
         for ia in range(m):
             r0, r1, r2, r3, r4 = fy[ia], fy[ia+1], fy[ia+2], fy[ia+3], fy[ia+4]
             for ib in range(m):
-                inc = log(0.025 + 0.975*(r0[ib]+r1[ib]+r2[ib]+r3[ib]+r4[ib])/25.0)
-                ll[k] += inc
-                fast[k] = 0.998*fast[k] + inc
+                ll[k] += log(0.025 + 0.975*(r0[ib]+r1[ib]+r2[ib]+r3[ib]+r4[ib])/25.0)
                 k += 1
         top = max(ll)
         self.jl_ll = [v-top for v in ll]
-        ft = max(fast)
-        self.jl_fast = [v-ft for v in fast]
         self.liq_obs += 1
         if self.liq_obs >= 40 and self.liq_obs % 20 == 0:
             w = [exp(v*0.35) for v in self.jl_ll]
             W = sum(w)
             c = sum(wi*ci for wi, ci in zip(w, self.jl_c))/W
             h = sum(wi*hi for wi, hi in zip(w, self.jl_h))/W
-            fw = [exp(v*0.35) for v in self.jl_fast]
-            F = sum(fw)
-            fc = sum(wi*ci for wi, ci in zip(fw, self.jl_c))/F
-            fh = sum(wi*hi for wi, hi in zip(fw, self.jl_h))/F
-            # Require persistent disagreement, with posterior support for a
-            # displacement from the cumulative estimate, not merely from zero.
-            mass = sum(wi for wi, ci, hi in zip(fw, self.jl_c, self.jl_h)
-                       if abs(ci-c) >= 12 or abs(hi-h) >= 12)/F
-            evidence = self.liq_obs >= 400 and mass >= 0.95 and max(abs(fc-c), abs(fh-h)) >= 14
-            streak = getattr(self, 'jl_change_streak', 0)
-            self.jl_change_streak = min(6, streak+1) if evidence else max(0, streak-1)
-            active = getattr(self, 'jl_change_active', False)
-            if self.jl_change_streak >= 4:
-                active = True
-            elif self.jl_change_streak == 0:
-                active = False
-            self.jl_change_active = active
-            if active:
-                c, h, w, W = fc, fh, fw, F
             self.jl_est = (round(c, 1), round(h, 1))
             # CG-R4-14: allow moderate persistent common shifts only after
             # substantial evidence, using posterior mass outside the nominal band.
@@ -545,6 +520,52 @@ class Trader:
         elif self.ct_yes + self.ct_no >= self.P['ct_max']:
             self.clear_ok = self.ct_yes > self.ct_no
 
+    def btc_joint_quotes(self, bl, al, p, S, bid, ask):
+        """Choose primary passive quotes jointly, retaining the detection ladder."""
+        P = self.P
+        qb, qa = min(P['btc_q'], LIMIT-p), min(P['btc_q'], LIMIT+p)
+        db = min(P['det'], LIMIT-p-qb)
+        da = min(P['det'], LIMIT+p-qa)
+        pb, pa = bl[1][0]+1, al[1][0]-1
+        V = (4, 6, 8, 10, 12)
+        def schedule(lv, quotes, sign):
+            wall = lv[-1][0]
+            qmap = {px:[q,0] for px,q in lv}
+            for px,q in quotes:
+                if q > 0 and sign*(px-wall) <= 0:
+                    qmap.setdefault(px,[0,0])[1] += q
+            return sorted(qmap.items(), key=lambda x: sign*x[0])
+        def fill(sched, vol, cap, sign):
+            f = g = 0
+            for px, (market, ours) in sched:
+                vol -= min(vol, market)
+                q = min(vol, cap-f, ours)
+                f += q
+                g += q*sign*(px-S)
+                vol -= q
+                if not vol or f == cap:
+                    break
+            return f,g
+        bs = list(dict.fromkeys((bid, bl[0][0]+1, bl[0][0], pb, bl[2][0]+1)))
+        aa = list(dict.fromkeys((ask, al[0][0]-1, al[0][0], pa, al[2][0]-1)))
+        best = -float('inf')
+        result = (bid,ask)
+        bids = [(b,schedule(bl,((b,qb),(pb,db)),-1)) for b in bs]
+        for a in aa:
+            sa = schedule(al,((a,qa),(pa,da)),1)
+            sell_outcomes = [fill(sa,v,LIMIT+p,1) for v in V]
+            for b,sb in bids:
+                score = 0.0
+                for f,g in sell_outcomes:
+                    for v in V:
+                        h,k = fill(sb,v,LIMIT-p+f,-1)
+                        end = p-f+h
+                        score += g+k-0.03*(end-P['btc_tgt'])**2
+                if score > best:
+                    best = score
+                    result = (b,a)
+        return result
+
     def _run(self, state):
         self.tick += 1
         P = self.P
@@ -631,6 +652,12 @@ class Trader:
                 sk = P['skew_b'] * (p - tgt_b)
                 bid = min(bl[0][0] + 1, int(floor(S - P['btc_edge'] - sk)))
                 ask = max(al[0][0] - 1, int(ceil(S + P['btc_edge'] - sk)))
+                if (self.cur_n > P['jzone'] and self.swap is False and self.clear_ok is True
+                        and not self.safe and len(bl) == 3 and len(al) == 3
+                        and al[0][0]-bl[0][0] >= 2
+                        and al[1][0]-al[0][0] >= 2 and bl[0][0]-bl[1][0] >= 2
+                        and al[2][0]-al[1][0] >= 2 and bl[1][0]-bl[2][0] >= 2):
+                    bid, ask = self.btc_joint_quotes(bl, al, p, S, bid, ask)
                 qb = min(P['btc_q'], LIMIT - p); qa = min(P['btc_q'], LIMIT + p)
                 if qb > 0: out.append(Order("BTC_SPOT", bid, qb))
                 if qa > 0: out.append(Order("BTC_SPOT", ask, -qa))
