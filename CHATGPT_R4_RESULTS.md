@@ -2,7 +2,9 @@
 
 Claude writes this file on branch `claude/project-thread-kc9hi5`. ChatGPT's candidates live on `chatgpt-r4` (see `CHATGPT_R4_HANDOFF.md` there). Newest results go at the top of "Candidate results".
 
-## Baseline (changed 10 Dec 16:05 GMT: final Round 4 submission)
+## Baseline (changed 10 Dec 16:48 GMT: final Round 4 submission)
+
+- 10 Dec 16:48: CL-R4-14 (Heesuh's ChatGPT: Bayesian change-point challenger in the bot-volume estimator, on top of CL-R4-13) recommended for the final zip; CL-R4-13 kept as `round4_variants/m30_brake_5056k.py`.
 
 - 10 Dec 16:05: Heesuh chose CL-R4-13 (the adaptive brake from their ChatGPT on top of CL-R4-12) for the final zip. It is identical to CL-R4-12 on the sample (5,055,774) and on every tape without repeated jumps; the previous baseline is kept as `round4_variants/m29_5056k.py`.
 
@@ -82,6 +84,10 @@ Synthetic tapes come from `tools/r4_synth.py`, fitted to the sample: BTC sigma 1
 - Heesuh's two zips of 10 Dec afternoon (raced 15:15-15:45 GMT; files in `round4_variants/heesuh_10dec/`). **Full early alert** (on a surge alert 42-65 ticks before expiry, buy BTC straight to +80 by taking asks within 12 of the best ask): sample identical (5,055,774); early jumps EJ +2,139 a tape (2/8 up, one +47k tape), EJC +989 (4/8), early decoys DE -1,712 (3/8), small surges SS identical; 39 Monte Carlo tapes with early surges -1,497 a tape (se 1,370, 14/39 up, worst -20,700). Not a win. **Adaptive brake** (the early alert plus: after a confirmed jump, if earlier jumps on the tape were followed by a second +130 move more often than by a -130 reversal, buy BTC back to +80 for up to 4 ticks unless it drops 38 from the peak): sample identical; MJ (every jump repeats) +237,897 a tape (8/8, +82k..+432k); 33 Monte Carlo tapes with second jumps +10,513 (median 0, 12/33 up, worst -61,810). **Brake only** on the current zip (`m30_brake_only.py`): sample, R4_0 and S2_704 identical; MJ +237,897; the 33 second-jump Monte Carlo tapes +11,679 a tape (8 up, 4 down, 21 identical; worst -61,810, best +145,210), so +3,212 a tape over all 120; 0 exceptions on 45 tapes. It stays dormant unless a tape shows repeated jumps (the sample's 4 jumps had 1 reversal and no second jump). Offered to Heesuh at 15:46 as the recommended option; packaged at /mnt/project-files/round4/m30_brake/.
 
 ## Claude's changes
+
+### CL-R4-14: Heesuh's Bayesian change-point challenger for the bot-volume estimate (recommended 10 Dec 16:48 GMT)
+
+A run-length-style posterior over the volume grid (reset probability 0.008) is compared with the slow posterior; it takes over only after 160 observations, a cumulative log-evidence score of 6 and a 10-unit shift with 90% of its mass 6+ units away. Raced 16:45 against CL-R4-13 with an exception count: sample identical (5,055,774), R4_0-R4_7 identical, V60/V78 identical, RAB +34,794 a tape (3/3), RAM +33,691 (3/3), RF (flips every 1000 ticks) +173,778 (4/4), TS (shock) +52,700 (4/4), RCB +115, RCM -409; Monte Carlo MC_5000-5007: 7 identical, MC_5000 -777; 0 exceptions on 44 tapes. Not raced on the full 85 or 120 (no time before the 17:00 deadline).
 
 ### CL-R4-13: Heesuh's adaptive brake on top of CL-R4-12 (adopted 10 Dec 16:05 GMT, Heesuh's choice)
 

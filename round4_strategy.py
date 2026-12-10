@@ -258,11 +258,21 @@ class Trader:
         # CG-R4-15: discounted challenger and persistent change gate.
         fast = getattr(self, 'jl_fast', ll[:])
         rapid = getattr(self, 'jl_rapid', ll[:])
+        # Bayesian change-point challenger. A small reset probability lets
+        # a genuinely new regime get weight without needing a long warm-up.
+        u = 1.0 / len(ll)
+        cp = getattr(self, 'cp_post', [u] * len(ll))
+        slow_cp = getattr(self, 'cp_slow', [u] * len(ll))
+        pred_new = pred_old = 0.0
         k = 0
         for ia in range(m):
             r0, r1, r2, r3, r4 = fy[ia], fy[ia+1], fy[ia+2], fy[ia+3], fy[ia+4]
             for ib in range(m):
-                inc = log(0.025 + 0.975*(r0[ib]+r1[ib]+r2[ib]+r3[ib]+r4[ib])/25.0)
+                likelihood = 0.025 + 0.975*(r0[ib]+r1[ib]+r2[ib]+r3[ib]+r4[ib])/25.0
+                inc = log(likelihood)
+                cp[k] = (.992 * cp[k] + .008 * u) * likelihood
+                pred_new += cp[k]
+                pred_old += slow_cp[k] * likelihood
                 ll[k] += inc
                 fast[k] = 0.998*fast[k] + inc
                 rapid[k] = 0.99*rapid[k] + inc
@@ -273,10 +283,13 @@ class Trader:
         self.jl_fast = [v-ft for v in fast]
         rt = max(rapid)
         self.jl_rapid = [v-rt for v in rapid]
+        self.cp_post = [p / pred_new for p in cp]
+        self.cp_score = max(0.0, .965 * getattr(self, 'cp_score', 0.0) + log(pred_new / pred_old))
         self.liq_obs += 1
         if self.liq_obs >= 40 and self.liq_obs % 20 == 0:
             w = [exp(v*0.35) for v in self.jl_ll]
             W = sum(w)
+            w0, W0 = w, W
             c = sum(wi*ci for wi, ci in zip(w, self.jl_c))/W
             h = sum(wi*hi for wi, hi in zip(w, self.jl_h))/W
             fw = [exp(v*0.35) for v in self.jl_fast]
@@ -316,6 +329,20 @@ class Trader:
                 c, h, w, W = fc, fh, fw, F
             if ra:
                 c, h, w, W = rc, rh, rw, R
+            self.cp_slow = [q / W0 for q in w0]
+            cp = self.cp_post
+            cc = sum(q*z for q,z in zip(cp,self.jl_c))
+            ch = sum(q*z for q,z in zip(cp,self.jl_h))
+            dc = 1 if cc > c else -1
+            dh = 1 if ch > h else -1
+            pc = sum(q for q,z in zip(cp,self.jl_c) if dc*(z-c) >= 6)
+            ph = sum(q for q,z in zip(cp,self.jl_h) if dh*(z-h) >= 6)
+            evidence = self.liq_obs >= 160 and self.cp_score >= 6 and (
+                (abs(cc-c) >= 10 and pc >= .90) or (abs(ch-h) >= 10 and ph >= .90))
+            votes = getattr(self, 'cp_votes', 0)
+            self.cp_votes = min(3, votes+1) if evidence else max(0, votes-1)
+            if self.cp_votes >= 1 and evidence:
+                c, h, w, W = cc, ch, cp, 1.0
             self.jl_est = (round(c, 1), round(h, 1))
             # CG-R4-14: allow moderate persistent common shifts only after
             # substantial evidence, using posterior mass outside the nominal band.
