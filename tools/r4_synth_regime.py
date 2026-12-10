@@ -1,7 +1,7 @@
 import numpy as np, pandas as pd, os
 from math import erf, sqrt
 def Phi(x): return 0.5*(1+erf(x/sqrt(2)))
-def gen(seed, out, p_jump=0.5, p_rev=0.2, p_decoy=0.3, sig=12.3, qsig=12.5, ticks=4999, life=499, vmean=68, v1mean=21, vbm=None, vsm=None, lead=(1,4), chain=0, surge=(150,320), p_second=0.0, jump=(380,640), qn=0.8, jwin=None, olead=None):
+def gen(seed, out, p_jump=0.5, p_rev=0.2, p_decoy=0.3, sig=12.3, qsig=12.5, ticks=4999, life=499, vmean=68, v1mean=21, vbm=None, vsm=None, lead=(1,4), chain=0, surge=(150,320), p_second=0.0, jump=(380,640), qn=0.8, jwin=None, olead=None, drift=0.0, dwin=None, btcv=8):
     R=np.random.default_rng(seed)
     T=np.arange(1,ticks+1)*100
     nl=10
@@ -26,7 +26,7 @@ def gen(seed, out, p_jump=0.5, p_rev=0.2, p_decoy=0.3, sig=12.3, qsig=12.5, tick
                 t2=min(int(tau+R.integers(2,6)), exp_tick-1)
                 jumps[t2]=jumps.get(t2,0)+R.uniform(300,500)
         elif R.random()<p_decoy:
-            so=exp_tick-R.integers(30,40)
+            so=exp_tick-(R.integers(dwin[0],dwin[1]) if dwin is not None else R.integers(30,40))
             side='B' if R.random()<0.8 else 'S'
             for k in range(so, so+R.integers(17,29)): opt_surge[(L,k)]=(side,R.integers(surge[0],surge[1]))
         if R.random()<0.1:
@@ -36,7 +36,7 @@ def gen(seed, out, p_jump=0.5, p_rev=0.2, p_decoy=0.3, sig=12.3, qsig=12.5, tick
             jumps[R.integers(L*500+50, L*500+480)]=R.choice([-1,1])*R.uniform(80,130)
     for i in range(ticks):
         tk=i+1
-        if i>0: s+=round(R.normal(0,sig))+round(jumps.get(tk,0))
+        if i>0: s+=round(R.normal(drift,sig))+round(jumps.get(tk,0))
         S[i]=s
     rows=[]; brows=[]
     def lv(base, sgn, gaps, vols):
@@ -51,7 +51,8 @@ def gen(seed, out, p_jump=0.5, p_rev=0.2, p_decoy=0.3, sig=12.3, qsig=12.5, tick
         bids=[(m-2,max(5,int(R.normal(16,4)))),(m-4,max(10,int(R.normal(26,5)))),(m-6,int(R.normal(141,12)))]
         asks=[(m+2,max(5,int(R.normal(16,4)))),(m+4,max(10,int(R.normal(26,5)))),(m+6,int(R.normal(141,12)))]
         rows.append([t]+[x for pq in bids for x in pq]+[x for pq in asks for x in pq]+['BTC_SPOT','',''])
-        bv=int(np.clip(round(R.normal(8,2.8)),0,22)); av=int(np.clip(round(R.normal(8,2.8)),1,22))
+        bhi=22 if btcv==8 else int(round(22*btcv/8))
+        bv=int(np.clip(round(R.normal(btcv,2.8*btcv/8)),0,bhi)); av=int(np.clip(round(R.normal(btcv,2.8*btcv/8)),1,bhi))
         if tk in btc_surge:
             sd,v=btc_surge[tk]
             if sd=='B': bv=int(v)

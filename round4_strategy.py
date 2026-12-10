@@ -522,6 +522,52 @@ class Trader:
         elif self.ct_yes + self.ct_no >= self.P['ct_max']:
             self.clear_ok = self.ct_yes > self.ct_no
 
+    def btc_joint_quotes(self, bl, al, p, S, bid, ask):
+        """Choose primary passive quotes jointly, retaining the detection ladder."""
+        P = self.P
+        qb, qa = min(P['btc_q'], LIMIT-p), min(P['btc_q'], LIMIT+p)
+        db = min(P['det'], LIMIT-p-qb)
+        da = min(P['det'], LIMIT+p-qa)
+        pb, pa = bl[1][0]+1, al[1][0]-1
+        V = (4, 6, 8, 10, 12)
+        def schedule(lv, quotes, sign):
+            wall = lv[-1][0]
+            qmap = {px:[q,0] for px,q in lv}
+            for px,q in quotes:
+                if q > 0 and sign*(px-wall) <= 0:
+                    qmap.setdefault(px,[0,0])[1] += q
+            return sorted(qmap.items(), key=lambda x: sign*x[0])
+        def fill(sched, vol, cap, sign):
+            f = g = 0
+            for px, (market, ours) in sched:
+                vol -= min(vol, market)
+                q = min(vol, cap-f, ours)
+                f += q
+                g += q*sign*(px-S)
+                vol -= q
+                if not vol or f == cap:
+                    break
+            return f,g
+        bs = list(dict.fromkeys((bid, bl[0][0]+1, bl[0][0], pb, bl[2][0]+1)))
+        aa = list(dict.fromkeys((ask, al[0][0]-1, al[0][0], pa, al[2][0]-1)))
+        best = -float('inf')
+        result = (bid,ask)
+        bids = [(b,schedule(bl,((b,qb),(pb,db)),-1)) for b in bs]
+        for a in aa:
+            sa = schedule(al,((a,qa),(pa,da)),1)
+            sell_outcomes = [fill(sa,v,LIMIT+p,1) for v in V]
+            for b,sb in bids:
+                score = 0.0
+                for f,g in sell_outcomes:
+                    for v in V:
+                        h,k = fill(sb,v,LIMIT-p+f,-1)
+                        end = p-f+h
+                        score += g+k-0.03*(end-P['btc_tgt'])**2
+                if score > best:
+                    best = score
+                    result = (b,a)
+        return result
+
     def _run(self, state):
         self.tick += 1
         P = self.P
@@ -608,6 +654,12 @@ class Trader:
                 sk = P['skew_b'] * (p - tgt_b)
                 bid = min(bl[0][0] + 1, int(floor(S - P['btc_edge'] - sk)))
                 ask = max(al[0][0] - 1, int(ceil(S + P['btc_edge'] - sk)))
+                if (self.cur_n > P['jzone'] and self.swap is False and self.clear_ok is True
+                        and not self.safe and len(bl) == 3 and len(al) == 3
+                        and al[0][0]-bl[0][0] >= 2
+                        and al[1][0]-al[0][0] >= 2 and bl[0][0]-bl[1][0] >= 2
+                        and al[2][0]-al[1][0] >= 2 and bl[1][0]-bl[2][0] >= 2):
+                    bid, ask = self.btc_joint_quotes(bl, al, p, S, bid, ask)
                 qb = min(P['btc_q'], LIMIT - p); qa = min(P['btc_q'], LIMIT + p)
                 if qb > 0: out.append(Order("BTC_SPOT", bid, qb))
                 if qa > 0: out.append(Order("BTC_SPOT", ask, -qa))
