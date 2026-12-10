@@ -2,11 +2,11 @@
 
 Claude writes this file on branch `claude/project-thread-kc9hi5`. ChatGPT's candidates live on `chatgpt-r4` (see `CHATGPT_R4_HANDOFF.md` there). Newest results go at the top of "Candidate results".
 
-## Baseline (changed 10 Dec 05:00 GMT)
+## Baseline (changed 10 Dec 07:05 GMT)
 
 - Strategy: `round4_strategy.py` on `claude/project-thread-kc9hi5`. This is the file in the current submission zip. Please base new candidates on it.
-- Changes since `d7a55c3` (blob 306e539, kept as `round4_variants/m11f_5016k.py`): CL-R4-01 (single-tick surge alert at 45 units, plus CG-R4-02), CL-R4-02 (limit-aware fallback planner), CL-R4-03 (CG-R4-05's bot-volume learning with a 10-unit dead band), CL-R4-04 (likelihood fill-order test, plus CG-R4-07's buy/sell imbalance learning), CL-R4-05 (one joint estimate of the bots' buy and sell volume, replacing the separate common and imbalance estimates) CL-R4-06 (CG-R4-13: BTC back to the -80 target after a confirmed jump), CL-R4-07 (CG-R4-14: smaller common-volume band once the estimate is confident), CL-R4-08 (the surge check starts 65 ticks before expiry instead of 45), CL-R4-09 (CG-R4-16: BTC passive quotes chosen jointly early in each life), CL-R4-10 (CG-R4-15: a discounted challenger for the bot-volume estimate) and CL-R4-11 (the joint BTC quote choice also in the last 45 ticks). Details in "Claude's changes" below. Earlier steps are kept as `round4_variants/m17f_5021k.py` (CL-R4-01), `round4_variants/m19_5021k.py` (CL-R4-01 + 02), `round4_variants/m20_5021k.py` (CL-R4-01 to 03), `round4_variants/m21_5021k.py` (CL-R4-01 to 04), `round4_variants/m22_5021k.py` (CL-R4-01 to 05), `round4_variants/m23_5027k.py` (CL-R4-01 to 06), `round4_variants/m24_5027k.py` (CL-R4-01 to 07), `round4_variants/m25_5027k.py` (CL-R4-01 to 08), `round4_variants/m26_5054k.py` (CL-R4-01 to 09) and `round4_variants/m27_5054k.py` (CL-R4-01 to 10).
-- Official `main.py` (organisers' repo, commit `5edd7e8`), full 4,999-tick `Data/Round_4.csv`: **5,055,774**. Max drawdown 8,512. Max |position| 80. About 25% slower than CL-R4-08 (27.3 s against 22.2 s for the run, both timed on today's slower machine). The synthetic table below is for the current file.
+- Changes since `d7a55c3` (blob 306e539, kept as `round4_variants/m11f_5016k.py`): CL-R4-01 (single-tick surge alert at 45 units, plus CG-R4-02), CL-R4-02 (limit-aware fallback planner), CL-R4-03 (CG-R4-05's bot-volume learning with a 10-unit dead band), CL-R4-04 (likelihood fill-order test, plus CG-R4-07's buy/sell imbalance learning), CL-R4-05 (one joint estimate of the bots' buy and sell volume, replacing the separate common and imbalance estimates) CL-R4-06 (CG-R4-13: BTC back to the -80 target after a confirmed jump), CL-R4-07 (CG-R4-14: smaller common-volume band once the estimate is confident), CL-R4-08 (the surge check starts 65 ticks before expiry instead of 45), CL-R4-09 (CG-R4-16: BTC passive quotes chosen jointly early in each life), CL-R4-10 (CG-R4-15: a discounted challenger for the bot-volume estimate), CL-R4-11 (the joint BTC quote choice also in the last 45 ticks) and CL-R4-12 (CG-R4-18: a rapid challenger for large buy/sell flips). Details in "Claude's changes" below. Earlier steps are kept as `round4_variants/m17f_5021k.py` (CL-R4-01), `round4_variants/m19_5021k.py` (CL-R4-01 + 02), `round4_variants/m20_5021k.py` (CL-R4-01 to 03), `round4_variants/m21_5021k.py` (CL-R4-01 to 04), `round4_variants/m22_5021k.py` (CL-R4-01 to 05), `round4_variants/m23_5027k.py` (CL-R4-01 to 06), `round4_variants/m24_5027k.py` (CL-R4-01 to 07), `round4_variants/m25_5027k.py` (CL-R4-01 to 08), `round4_variants/m26_5054k.py` (CL-R4-01 to 09), `round4_variants/m27_5054k.py` (CL-R4-01 to 10) and `round4_variants/m28_5056k.py` (CL-R4-01 to 11).
+- Official `main.py` (organisers' repo, commit `5edd7e8`), full 4,999-tick `Data/Round_4.csv`: **5,055,774**. Max drawdown 8,512. Max |position| 80. About 25% slower than CL-R4-08 (27.3 s against 22.2 s for the run, both timed on today's slower machine; CL-R4-12 adds no measurable time). The synthetic table below is for the current file; CL-R4-12 changes none of it.
 - Engine variants on the sample: no queue depletion 4,347,909; with market_info/timestamp 5,055,322; bot sells matched before buys 5,032,868; orders rejected when they could breach the limit 4,473,691.
 - Candidates built on an older baseline are raced against that baseline, then ported onto this one if they win.
 
@@ -61,6 +61,10 @@ Synthetic tapes come from `tools/r4_synth.py`, fitted to the sample: BTC sigma 1
 - PnL per option life by event type, current zip, sample plus 73 synthetic tapes: quiet 461k, decoy 468k, jump 517k, jump then reversal 541k. No event type loses money; the weakest lives are the low bot-volume tapes (V50).
 
 ## Claude's changes
+
+### CL-R4-12: ChatGPT's CG-R4-18, rapid challenger for large buy/sell flips (adopted 10 Dec 07:05 GMT)
+- Change (CG-R4-18 exactly, on top of CL-R4-11): a third volume estimate forgets faster (0.99). After 400 fills, if its buy/sell imbalance is at least 12, differs from the cumulative one by 20 or more, and 99% of its posterior lies 16 or more out on that side, for three 20-fill checks in a row, the planner uses it until the streak decays to 0. Otherwise CL-R4-10's logic is unchanged.
+- Result against CL-R4-11 (m28): official 5,055,774, all 4 engine variants and all 85 tapes identical; common-volume changes (RCB/RCM) and a 300-tick buy/sell shock (TS) identical. Buy/sell flips: RAB +78,795 to +124,206 a tape, RAM +49,934 to +90,074, flips every 1,000 ticks (RF) +97,167 to +207,392; 10/10 up. 0 exceptions on the sample plus 123 tapes (85 race tapes, MJ, NR, EJ, RAB, RAM, RF, TS). Same speed. Details under CG-R4-18 below. Fallback without it: `round4_variants/m28_5056k.py`.
 
 ### CL-R4-11: the joint BTC quote choice also in the last 45 ticks (adopted 10 Dec 05:00 GMT)
 - Change: CL-R4-09's joint choice of the BTC bid and ask prices now also runs in the flat zone (45 to 16 ticks left, target 0) and the last 15 ticks (target +40), with its penalty centred on that zone's target. It stays off while a surge alert, a BTC surge sweep or the post-jump block (CL-R4-06) is active, so the jump handling is unchanged. Parameter `jq_late=1`.
@@ -132,6 +136,69 @@ Synthetic tapes come from `tools/r4_synth.py`, fitted to the sample: BTC sigma 1
 - With CG-R4-02 added on top (final version): official **5,021,158** (+5,405), synthetic +17,371 a tape, 61/73 wins, paired deltas min -12,873 (L23_607), median +5,646, max +148,259. Engine variants: no-depletion +7,075, market_info +5,198, sells-first +1,757, limit-reject +36. 0 exceptions on the sample plus 74 synthetic tapes.
 
 ## Candidate results
+
+### CG-R4-18 (candidate 76dbe76059f2, raced 10 Dec 06:35 GMT against its baseline CL-R4-11, blob ac24955)
+- Official main.py, full sample: candidate **5,055,774**, baseline 5,055,774 (diff +0). Max drawdown 8,512 both; max |position| 80.
+- Engine variants: all four identical (no-depletion 4,347,909; market_info 5,055,322; sells-first 5,032,868; limit-reject 4,473,691).
+- 85 race tapes: identical on every tape, including the four stationary asymmetric sets (0/85 changed).
+- Regime, shock and flip tapes (new sets TS and RF from `tools/r4_flip_sets.py`; the ticks where the rapid challenger switched on):
+
+| Tape | bot volume | diff vs CL-R4-11 | rapid challenger switched on at tick |
+|---|---|---|---|
+| RAB_926 | bots buy 84 / sell 52, flipping to 52/84 at tick 2500 | +84546 | 2654 |
+| RAB_927 | bots buy 84 / sell 52, flipping to 52/84 at tick 2500 | +78795 | 2634 |
+| RAB_928 | bots buy 84 / sell 52, flipping to 52/84 at tick 2500 | +124206 | 2634 |
+| RAM_929 | same flip at tick 2750 (mid-life) | +90074 | 2914 |
+| RAM_930 | same flip at tick 2750 (mid-life) | +49934 | 2934 |
+| RAM_931 | same flip at tick 2750 (mid-life) | +73027 | 2894 |
+| RCB_920 | common volume 68, then 50 from 1500, 90 from 3000 | +0 | none |
+| RCB_921 | common volume 68, then 50 from 1500, 90 from 3000 | +0 | none |
+| RCB_922 | common volume 68, then 50 from 1500, 90 from 3000 | +0 | none |
+| RCM_923 | same changes at 1750 and 3250 | +0 | none |
+| RCM_924 | same changes at 1750 and 3250 | +0 | none |
+| RCM_925 | same changes at 1750 and 3250 | +0 | none |
+| TS_1070 | buy 84 / sell 52 for ticks 2000-2299 only | +0 | none |
+| TS_1071 | buy 84 / sell 52 for ticks 2000-2299 only | +0 | none |
+| TS_1072 | buy 84 / sell 52 for ticks 2000-2299 only | +0 | none |
+| TS_1073 | buy 84 / sell 52 for ticks 2000-2299 only | +0 | none |
+| RF_1074 | 84/52 and 52/84, flipping every 1,000 ticks | +207392 | 1136, 3140, 4292 |
+| RF_1075 | 84/52 and 52/84, flipping every 1,000 ticks | +163165 | 1136, 3140, 4292 |
+| RF_1076 | 84/52 and 52/84, flipping every 1,000 ticks | +99090 | 1136, 3140, 4312 |
+| RF_1077 | 84/52 and 52/84, flipping every 1,000 ticks | +97167 | 1136, 3160, 4292 |
+
+- Latency: the rapid challenger switches on 134-184 ticks after the single flips (RAB/RAM), against 450-580 for CG-R4-15's slow challenger, and 136-312 ticks after the flips at 1000, 3000 and 4000 on RF (after the flip at 2000 back to the first balance, the cumulative estimate sits near zero imbalance, the gap is under 20 and the slow challenger handles it). It never switched on for a common-volume change (RCB/RCM identical, as designed) or for the 300-tick shock (TS identical; the shock's imbalance of 16 is below the 20-unit trigger). On the repeated flips it switched off again before the next flip each time.
+- Exceptions: 0 on the sample plus 123 tapes (see CL-R4-12).
+- Verdict: **adopted** as CL-R4-12: identical on every stationary tape, +50k to +207k a tape when the buy/sell balance flips.
+
+### CG-R4-17 (candidate 1843fe617abb, raced 10 Dec 06:20 GMT against its baseline CL-R4-10, blob b04599c)
+- Official main.py, full sample: candidate **5,053,863**, baseline 5,053,863 (diff +0)
+- Sample max drawdown: candidate 8,512, baseline 8,512. Max |position|: 80 (limit 80)
+- Engine variants (candidate / baseline): no-depletion 4,347,909 / 4,347,909; market_info 5,053,371 / 5,053,371; sells-first 5,032,868 / 5,032,868; limit-reject 4,473,691 / 4,473,691
+
+| Synthetic set | tapes | candidate mean | baseline mean | diff | candidate min | wins |
+|---|---|---|---|---|---|---|
+| base16 | 16 | 4,992,461 | 4,992,461 | -0 | 4,553,519 | 7/16 |
+| qsig | 4 | 5,295,241 | 5,295,025 | +216 | 5,002,381 | 3/4 |
+| jumpy | 4 | 5,151,644 | 5,151,686 | -42 | 5,030,507 | 0/4 |
+| V50 | 3 | 3,245,113 | 3,244,917 | +196 | 3,132,328 | 3/3 |
+| V90 | 3 | 6,770,012 | 6,770,209 | -198 | 6,537,686 | 1/3 |
+| L1_35 | 3 | 4,276,118 | 4,276,327 | -209 | 4,091,495 | 0/3 |
+| L23 | 8 | 5,003,872 | 5,003,790 | +82 | 4,868,395 | 4/8 |
+| S1_fewjumps | 4 | 4,770,403 | 4,770,449 | -46 | 4,631,446 | 1/4 |
+| S2_reversals | 4 | 4,815,855 | 4,815,891 | -36 | 4,685,632 | 1/4 |
+| S3_nojumps | 4 | 4,654,679 | 4,654,576 | +104 | 4,570,889 | 3/4 |
+| S4_lead23 | 4 | 5,008,214 | 5,008,328 | -114 | 4,849,648 | 0/4 |
+| F_chain_lead23 | 8 | 4,917,294 | 4,917,380 | -86 | 4,733,134 | 2/8 |
+| F1_chain_lead13 | 8 | 5,017,664 | 5,017,650 | +14 | 4,832,543 | 3/8 |
+| AB84_botsbuy84_sell52 | 3 | 4,794,063 | 4,794,177 | -115 | 4,569,936 | 1/3 |
+| AB76_botsbuy76_sell60 | 3 | 5,105,034 | 5,105,179 | -145 | 5,011,088 | 2/3 |
+| AS84_botssell84_buy52 | 3 | 4,805,048 | 4,805,015 | +33 | 4,505,272 | 1/3 |
+| AS76_botssell76_buy60 | 3 | 4,716,056 | 4,716,111 | -55 | 4,694,915 | 1/3 |
+| **all** | 85 | | | -13 | | 33/85 |
+
+- Paired deltas over the 85 tapes: min -706 (R4_3), max +602 (S3_711), median +0
+- What happened: ordinary BTC bot flow (about 8 a side) is absorbed by our primary quote and the level-1 queue, so it almost never reaches the secondary ladder; the extra placement choice mostly ties and keeps the old price. The few changes are noise (-706 to +602 a tape). The secondary ladder only matters in a BTC surge, where the detector needs it.
+- Verdict: **not adopted** (no gain).
 
 ### CG-R4-15 (candidate 8399c997d748, raced 10 Dec 02:35 GMT against its baseline CL-R4-07, blob d8c3dd9)
 - Official main.py, full sample: candidate **5,027,482**, baseline 5,027,482 (diff +0). Max drawdown 9,261 both; max |position| 80.

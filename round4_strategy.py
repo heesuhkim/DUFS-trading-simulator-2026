@@ -257,6 +257,7 @@ class Trader:
         ll = self.jl_ll
         # CG-R4-15: discounted challenger and persistent change gate.
         fast = getattr(self, 'jl_fast', ll[:])
+        rapid = getattr(self, 'jl_rapid', ll[:])
         k = 0
         for ia in range(m):
             r0, r1, r2, r3, r4 = fy[ia], fy[ia+1], fy[ia+2], fy[ia+3], fy[ia+4]
@@ -264,11 +265,14 @@ class Trader:
                 inc = log(0.025 + 0.975*(r0[ib]+r1[ib]+r2[ib]+r3[ib]+r4[ib])/25.0)
                 ll[k] += inc
                 fast[k] = 0.998*fast[k] + inc
+                rapid[k] = 0.99*rapid[k] + inc
                 k += 1
         top = max(ll)
         self.jl_ll = [v-top for v in ll]
         ft = max(fast)
         self.jl_fast = [v-ft for v in fast]
+        rt = max(rapid)
+        self.jl_rapid = [v-rt for v in rapid]
         self.liq_obs += 1
         if self.liq_obs >= 40 and self.liq_obs % 20 == 0:
             w = [exp(v*0.35) for v in self.jl_ll]
@@ -292,8 +296,26 @@ class Trader:
             elif self.jl_change_streak == 0:
                 active = False
             self.jl_change_active = active
+            # CG-R4-18: rapid challenger for strong directional regime changes only.
+            rw = [exp(v*0.35) for v in self.jl_rapid]
+            R = sum(rw)
+            rh = sum(wi*hi for wi, hi in zip(rw, self.jl_h))/R
+            rc = sum(wi*ci for wi, ci in zip(rw, self.jl_c))/R
+            direction = 1 if rh > h else -1
+            rm = sum(wi for wi, hi in zip(rw, self.jl_h) if direction*(hi-h) >= 16)/R
+            strong = self.liq_obs >= 400 and abs(rh-h) >= 20 and abs(rh) >= 12 and rm >= 0.99
+            rs = getattr(self, 'jl_rapid_streak', 0)
+            self.jl_rapid_streak = min(4, rs+1) if strong else max(0, rs-1)
+            ra = getattr(self, 'jl_rapid_active', False)
+            if self.jl_rapid_streak >= 3:
+                ra = True
+            elif self.jl_rapid_streak == 0:
+                ra = False
+            self.jl_rapid_active = ra
             if active:
                 c, h, w, W = fc, fh, fw, F
+            if ra:
+                c, h, w, W = rc, rh, rw, R
             self.jl_est = (round(c, 1), round(h, 1))
             # CG-R4-14: allow moderate persistent common shifts only after
             # substantial evidence, using posterior mass outside the nominal band.
