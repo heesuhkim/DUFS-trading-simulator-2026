@@ -137,6 +137,19 @@ Synthetic tapes come from `tools/r4_synth.py`, fitted to the sample: BTC sigma 1
 
 ## Candidate results
 
+### CG-R4-20 (candidate e3236867a7ae, raced 10 Dec 08:20 GMT against its baseline CL-R4-12, blob 6437548)
+- Sample (official engine): 5,055,774, unchanged. 0 exceptions on the sample plus 125 tapes.
+- 85 race tapes: 83 identical; R4_8 -29 and F_804 -287 (mean -4 a tape).
+- BTC bot volume 4 (B4, 4 tapes): +5 a tape (one tape +20, the rest identical). BTC bot volume 16 (B16, 4 tapes): -292 a tape (-3,871, +1,882, +3,395, -2,574). Drift -0.32 (D32, 8 tapes): +17 (one tape +139). EJ, MJ, NR identical.
+- Why: the flow posterior collapses onto single grid points. On B4 (true flow 4) it reads exactly 6.0 from tick 500 to the end, so it never switches on. On B16 it reads 16 and is on from about tick 250, but the shifted scenarios rarely change the chosen quote, and the changes go both ways. On F_804 (true flow 8) it read 10.06 at tick 500 and was on for 187 ticks, which is the -287; on R4_0 it read 10 until tick 2,500 without switching on.
+- Verdict: **not adopted** (no gain where it should help, small false activations where it should not).
+
+### CG-R4-19 (candidate 29ff5e90518f, raced 10 Dec 08:40 GMT against its baseline CL-R4-12, blob 6437548)
+- Sample (official engine): 5,055,774, unchanged. 0 exceptions on the sample plus 139 tapes.
+- 85 race tapes: all identical.
+- Regime tapes: RCB_922 +1,159; RCB_920, RCB_921, RCM (3), RAB (3), RAM (3), RF (4), the 300-tick buy/sell shock TS (4) and a new 300-tick common shock CS (4 tapes, volume 90 on both sides for ticks 2000-2299, `tools/r4_flip_sets.py`) all identical. V60, V78, MJ, NR and EJ identical.
+- Verdict: **not adopted**: it changes one tape out of 140, so the common-volume gate almost never opens.
+
 ### CG-R4-18 (candidate 76dbe76059f2, raced 10 Dec 06:35 GMT against its baseline CL-R4-11, blob ac24955)
 - Official main.py, full sample: candidate **5,055,774**, baseline 5,055,774 (diff +0). Max drawdown 8,512 both; max |position| 80.
 - Engine variants: all four identical (no-depletion 4,347,909; market_info 5,055,322; sells-first 5,032,868; limit-reject 4,473,691).
